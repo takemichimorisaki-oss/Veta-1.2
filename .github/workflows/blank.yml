@@ -18,16 +18,15 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Crear firma debug.keystore en la raíz del proyecto
+      - name: Generar Keystore y archivo de Google
         run: |
           keytool -genkey -v -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
           mkdir -p ~/.android
           cp "$GITHUB_WORKSPACE/debug.keystore" ~/.android/debug.keystore
 
-      - name: Crear google-services.json de respaldo
-        run: |
-          if [ ! -f "$GITHUB_WORKSPACE/app/google-services.json" ]; then
-            cat << 'EOF' > "$GITHUB_WORKSPACE/app/google-services.json"
+          mkdir -p app/src/debug
+          cat << 'EOF' > app/src/debug/google-services.json
           {
             "project_info": {
               "project_number": "1234567890",
@@ -44,7 +43,7 @@ jobs:
                 },
                 "services": {
                   "analytics_service": { "status": 1 },
-                  "appinvite_service": { "status": 1, "other_platform_oauth_client": [] },
+                  "appinvite_service": { "status": 1 },
                   "ads_service": { "status": 2 }
                 }
               }
@@ -52,9 +51,8 @@ jobs:
             "configuration_version": "1"
           }
           EOF
-          fi
 
-      - name: Dar permisos y compilar APK
+      - name: Compilar APK
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
