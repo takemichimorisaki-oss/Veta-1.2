@@ -1,0 +1,6 @@
+{
+  "name": "Música Josh",
+  "description": "Reproductor de música Josh con diseño oscuro MLM Pride, ecualizador de 5 bandas, motor de temas, modo conductor y streaming sin anuncios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

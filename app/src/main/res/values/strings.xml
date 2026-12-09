@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Música Josh</string>
+    <string name="app_full_title">Reproductor de Música Josh</string>
+    <string name="pro_status">Funciones PRO desbloqueadas (Sin anuncios)</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_music">Música</string>
+    <string name="nav_streaming">Streaming</string>
+    <string name="nav_profile">Mío</string>
+    <string name="tab_songs">Canciones</string>
+    <string name="tab_playlists">Playlists</string>
+    <string name="tab_folders">Carpetas</string>
+    <string name="tab_artists">Artistas</string>
+    <string name="action_play">Reproducir</string>
+    <string name="action_shuffle">Aleatorio</string>
+    <string name="action_share">COMPARTIR</string>
+</resources>
