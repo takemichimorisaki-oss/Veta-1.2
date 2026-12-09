@@ -36,12 +36,12 @@ jobs:
         if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != '' && hashFiles('gradlew') == ''
         uses: gradle/actions/setup-gradle@v4
 
-      # AQUÍ ESTÁ LA SOLUCIÓN AL ERROR DE FIRMA
-      - name: Generar Keystore para Android Nativo
+      - name: Generar Keystore en raíz y ruta global
         if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != ''
         run: |
           mkdir -p ~/.android
-          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" || true
+          keytool -genkey -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" || true
+          cp debug.keystore ~/.android/debug.keystore || true
 
       - name: Compilar APK Android Nativo
         if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != ''
@@ -82,4 +82,5 @@ jobs:
             build/app/outputs/flutter-apk/app-debug.apk
             app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: ignore
+          if-no-files-found: error
+      
