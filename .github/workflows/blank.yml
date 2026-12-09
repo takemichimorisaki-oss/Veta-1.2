@@ -2,9 +2,7 @@ name: Generar APK Automático
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -20,18 +18,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Crear firma para Android
+      - name: Crear firma debug.keystore en la raíz del proyecto
         run: |
-          mkdir -p /home/runner/work/beta-1.1/beta-1.1/ || true
-          mkdir -p ~/.android || true
-          keytool -genkey -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          cp debug.keystore /home/runner/work/beta-1.1/beta-1.1/debug.keystore || true
-          cp debug.keystore ~/.android/debug.keystore || true
+          keytool -genkey -v -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.android
+          cp "$GITHUB_WORKSPACE/debug.keystore" ~/.android/debug.keystore
 
-      - name: Crear archivo de Google de respaldo
+      - name: Crear google-services.json de respaldo
         run: |
-          mkdir -p app
-          cat << 'EOF' > app/google-services.json
+          if [ ! -f "$GITHUB_WORKSPACE/app/google-services.json" ]; then
+            cat << 'EOF' > "$GITHUB_WORKSPACE/app/google-services.json"
           {
             "project_info": {
               "project_number": "1234567890",
@@ -47,28 +43,21 @@ jobs:
                   }
                 },
                 "services": {
-                  "analytics_service": {
-                    "status": 1
-                  },
-                  "appinvite_service": {
-                    "status": 1,
-                    "other_platform_oauth_client": []
-                  },
-                  "ads_service": {
-                    "status": 2
-                  }
+                  "analytics_service": { "status": 1 },
+                  "appinvite_service": { "status": 1, "other_platform_oauth_client": [] },
+                  "ads_service": { "status": 2 }
                 }
               }
             ],
             "configuration_version": "1"
           }
           EOF
+          fi
 
-      - name: Dar permisos a Gradle
-        run: chmod +x gradlew
-
-      - name: Compilar APK de depuración
-        run: ./gradlew assembleDebug
+      - name: Dar permisos y compilar APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Subir APK generado
         uses: actions/upload-artifact@v4
