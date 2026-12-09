@@ -39,8 +39,10 @@ jobs:
       - name: Crear firma para Android
         if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != ''
         run: |
-          mkdir -p /root/.android
-          keytool -genkey -v -keystore /root/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.android app
+          keytool -genkey -v -noprompt -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cp debug.keystore app/debug.keystore
+          cp debug.keystore ~/.android/debug.keystore
 
       - name: Compilar APK Android Nativo
         if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != ''
@@ -80,5 +82,6 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-debug.apk
             app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: ignore
+            android/app/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+        
