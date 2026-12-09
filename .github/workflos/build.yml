@@ -1,0 +1,85 @@
+name: Generar APK Automático
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      # 1. SI ES FLUTTER
+      - name: Instalar Flutter
+        if: hashFiles('pubspec.yaml') != ''
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Compilar APK Flutter
+        if: hashFiles('pubspec.yaml') != ''
+        run: |
+          flutter pub get
+          flutter build apk --debug
+
+      # 2. SI ES ANDROID NATIVO
+      - name: Instalar Gradle si falta gradlew
+        if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != '' && hashFiles('gradlew') == ''
+        uses: gradle/actions/setup-gradle@v4
+
+      # AQUÍ ESTÁ LA SOLUCIÓN AL ERROR DE FIRMA
+      - name: Generar Keystore para Android Nativo
+        if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != ''
+        run: |
+          mkdir -p ~/.android
+          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" || true
+
+      - name: Compilar APK Android Nativo
+        if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != ''
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
+      # 3. SI ES WEB / REACT
+      - name: Configurar Node.js para proyecto Web
+        if: hashFiles('package.json') != '' && hashFiles('android/build.gradle', 'android/build.gradle.kts') == ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Empaquetar Web a Android con Capacitor y Compilar
+        if: hashFiles('package.json') != '' && hashFiles('android/build.gradle', 'android/build.gradle.kts') == ''
+        run: |
+          npm install
+          npm run build
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "Reproductor Josh" "com.josh.musicplayer" --web-dir=dist || true
+          npx cap add android
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      # SUBIR EL APK RESULTANTE
+      - name: Subir APK generado
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reproductor-Josh-APK
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: ignore
