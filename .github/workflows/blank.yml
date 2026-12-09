@@ -2,7 +2,9 @@ name: Generar APK Automático
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 jobs:
@@ -18,70 +20,59 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      # 1. SI ES FLUTTER
-      - name: Instalar Flutter
-        if: hashFiles('pubspec.yaml') != ''
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-
-      - name: Compilar APK Flutter
-        if: hashFiles('pubspec.yaml') != ''
-        run: |
-          flutter pub get
-          flutter build apk --debug
-
-      # 2. SI ES ANDROID NATIVO
-      - name: Instalar Gradle si falta gradlew
-        if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != '' && hashFiles('gradlew') == ''
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Crear firma para Android
-        if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != ''
         run: |
-          mkdir -p ~/.android app
-          keytool -genkey -v -noprompt -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          cp debug.keystore app/debug.keystore
-          cp debug.keystore ~/.android/debug.keystore
+          mkdir -p /home/runner/work/beta-1.1/beta-1.1/ || true
+          mkdir -p ~/.android || true
+          keytool -genkey -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cp debug.keystore /home/runner/work/beta-1.1/beta-1.1/debug.keystore || true
+          cp debug.keystore ~/.android/debug.keystore || true
 
-      - name: Compilar APK Android Nativo
-        if: hashFiles('build.gradle', 'build.gradle.kts', 'app/build.gradle', 'app/build.gradle.kts') != ''
+      - name: Crear archivo de Google de respaldo
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
-            gradle assembleDebug
-          fi
+          mkdir -p app
+          cat << 'EOF' > app/google-services.json
+          {
+            "project_info": {
+              "project_number": "1234567890",
+              "project_id": "musica-josh-default-rtdb",
+              "storage_bucket": "musica-josh.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:1234567890:android:abc123def456",
+                  "android_client_info": {
+                    "package_name": "com.josh.musicplayer"
+                  }
+                },
+                "services": {
+                  "analytics_service": {
+                    "status": 1
+                  },
+                  "appinvite_service": {
+                    "status": 1,
+                    "other_platform_oauth_client": []
+                  },
+                  "ads_service": {
+                    "status": 2
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
 
-      # 3. SI ES WEB / REACT
-      - name: Configurar Node.js para proyecto Web
-        if: hashFiles('package.json') != '' && hashFiles('android/build.gradle', 'android/build.gradle.kts') == ''
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+      - name: Dar permisos a Gradle
+        run: chmod +x gradlew
 
-      - name: Empaquetar Web a Android con Capacitor y Compilar
-        if: hashFiles('package.json') != '' && hashFiles('android/build.gradle', 'android/build.gradle.kts') == ''
-        run: |
-          npm install
-          npm run build
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "Reproductor Josh" "com.josh.musicplayer" --web-dir=dist || true
-          npx cap add android
-          npx cap sync android
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+      - name: Compilar APK de depuración
+        run: ./gradlew assembleDebug
 
-      # SUBIR EL APK RESULTANTE
       - name: Subir APK generado
         uses: actions/upload-artifact@v4
         with:
-          name: Reproductor-Josh-APK
-          path: |
-            build/app/outputs/flutter-apk/app-debug.apk
-            app/build/outputs/apk/debug/app-debug.apk
-            android/app/outputs/apk/debug/app-debug.apk
+          name: App-Josh-Debug
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-        
