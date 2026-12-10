@@ -18,34 +18,47 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Generar Keystore y archivo de Google
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Preparar keystore
         run: |
-          keytool -genkey -v -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
 
-          mkdir -p ~/.android
-          cp "$GITHUB_WORKSPACE/debug.keystore" ~/.android/debug.keystore
-
-          mkdir -p app/src/debug
-          cat << 'EOF' > app/src/debug/google-services.json
+      - name: Preparar google-services.json (solo si falta)
+        run: |
+          if [ -f app/google-services.json ] || [ -f app/src/debug/google-services.json ]; then
+            echo "Ya existe google-services.json"
+            exit 0
+          fi
+          APP_ID=$(grep -hE 'applicationId[ =(]' app/build.gradle* | grep -oE "[\"'][^\"']+[\"']" | head -n 1 | tr -d "\"'")
+          if [ -z "$APP_ID" ]; then
+            echo "No se encontró applicationId"
+            exit 1
+          fi
+          cat > app/google-services.json << EOF
           {
             "project_info": {
               "project_number": "1234567890",
-              "project_id": "musica-josh-default-rtdb",
-              "storage_bucket": "musica-josh.appspot.com"
+              "project_id": "proyecto-temporal",
+              "storage_bucket": "proyecto-temporal.appspot.com"
             },
             "client": [
               {
                 "client_info": {
                   "mobilesdk_app_id": "1:1234567890:android:abc123def456",
-                  "android_client_info": {
-                    "package_name": "com.josh.musicplayer"
-                  }
+                  "android_client_info": { "package_name": "$APP_ID" }
                 },
-                "services": {
-                  "analytics_service": { "status": 1 },
-                  "appinvite_service": { "status": 1 },
-                  "ads_service": { "status": 2 }
-                }
+                "api_key": [ { "current_key": "clave-temporal" } ],
+                "services": {}
               }
             ],
             "configuration_version": "1"
@@ -54,12 +67,16 @@ jobs:
 
       - name: Compilar APK
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
 
       - name: Subir APK generado
         uses: actions/upload-artifact@v4
         with:
-          name: App-Josh-Debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: App-Debug
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
