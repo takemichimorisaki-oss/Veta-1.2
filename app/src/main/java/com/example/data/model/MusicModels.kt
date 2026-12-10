@@ -22,7 +22,27 @@ data class Track(
     val isVideo: Boolean = false,
     val remoteTrackId: String? = null,
     val dateAddedSec: Long = 0L,
+    val genre: String = "",
 )
+
+data class TrackTechnicalInfo(
+    val durationMs: Long = 0L,
+    val sizeBytes: Long = 0L,
+    val bitrateKbps: Int = 0,
+    val mimeType: String = "",
+    val genre: String = "",
+    val locationLabel: String = "",
+) {
+    val formattedSizeMb: String
+        get() = if (sizeBytes > 0L) {
+            String.format(java.util.Locale.US, "%.1f MB", sizeBytes / (1024.0 * 1024.0))
+        } else {
+            "— MB"
+        }
+
+    val formattedBitrate: String
+        get() = if (bitrateKbps > 0) "$bitrateKbps kbps" else "Streaming"
+}
 
 data class LocalVideo(
     val uriString: String,
@@ -61,6 +81,7 @@ enum class ThemeAccent(
 
 enum class BackgroundStyle(val label: String) {
     DARK_TEXTURE("Oscuro Texturizado"),
+    DARK_GRADIENT("Degradado Nocturno"),
     PRIDE_AURORA("Aurora Pride"),
     DYNAMIC_ART_BLUR("Blur Carátula Dinámica"),
     CUSTOM_IMAGE("Imagen de Galería"),
@@ -169,6 +190,9 @@ data class ThemePreferences(
     val discStyle: DiscStyle = DiscStyle.VINYL,
     val lgbtFlag: LgbtFlag = LgbtFlag.MLM_PRIDE,
     val customTheme: CustomThemeSpec? = null,
+    val backgroundBlurDp: Float = 24f,
+    val backgroundDimAlpha: Float = 0.58f,
+    val keepScreenOn: Boolean = false,
 )
 
 data class AudioToolPreferences(

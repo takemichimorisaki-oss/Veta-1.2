@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -41,6 +42,9 @@ class PreferencesRepository(private val context: Context) {
         val PROFILE_AVATAR = stringPreferencesKey("profile_avatar")
         val JAMENDO_CLIENT_ID = stringPreferencesKey("jamendo_client_id")
         val HOME_MODULES_ORDER = stringPreferencesKey("home_modules_order")
+        val BG_BLUR_DP = floatPreferencesKey("bg_blur_dp")
+        val BG_DIM_ALPHA = floatPreferencesKey("bg_dim_alpha")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     }
 
     val themePreferences: Flow<ThemePreferences> = context.dataStore.data.map { prefs ->
@@ -61,6 +65,9 @@ class PreferencesRepository(private val context: Context) {
             discStyle = discStyle,
             lgbtFlag = lgbtFlag,
             customTheme = customTheme,
+            backgroundBlurDp = (prefs[Keys.BG_BLUR_DP] ?: 24f).coerceIn(0f, 48f),
+            backgroundDimAlpha = (prefs[Keys.BG_DIM_ALPHA] ?: 0.58f).coerceIn(0.15f, 0.92f),
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
         )
     }
 
@@ -127,6 +134,8 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.BACKGROUND_STYLE] = BackgroundStyle.PRIDE_AURORA.name
             it.remove(Keys.CUSTOM_THEME_DATA)
             it.remove(Keys.CUSTOM_BG_URI)
+            it[Keys.BG_BLUR_DP] = 24f
+            it[Keys.BG_DIM_ALPHA] = 0.58f
         }
     }
 
@@ -139,6 +148,18 @@ class PreferencesRepository(private val context: Context) {
             if (uri == null) it.remove(Keys.CUSTOM_BG_URI) else it[Keys.CUSTOM_BG_URI] = uri
             it[Keys.BACKGROUND_STYLE] = BackgroundStyle.CUSTOM_IMAGE.name
         }
+    }
+
+    suspend fun setBackgroundBlurDp(blurDp: Float) {
+        context.dataStore.edit { it[Keys.BG_BLUR_DP] = blurDp.coerceIn(0f, 48f) }
+    }
+
+    suspend fun setBackgroundDimAlpha(alpha: Float) {
+        context.dataStore.edit { it[Keys.BG_DIM_ALPHA] = alpha.coerceIn(0.15f, 0.92f) }
+    }
+
+    suspend fun setKeepScreenOn(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
     }
 
     suspend fun setDiscStyle(style: DiscStyle) {

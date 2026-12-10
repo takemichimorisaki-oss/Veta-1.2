@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.annotation.SuppressLint
+import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -166,7 +167,7 @@ fun StreamingScreen(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Sin anuncios propios • Fuentes legales identificadas",
+                        text = "Brave Shields · Cero anuncios ni rastreadores",
                         style = MaterialTheme.typography.labelSmall,
                         color = joshColors.iconColor,
                         maxLines = 1,
@@ -314,7 +315,7 @@ fun StreamingScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = onQueryChange,
-                        placeholder = { Text("Buscar en Audius, Archive.org, Jamendo...") },
+                        placeholder = { Text("Buscar canción, artista o álbum...") },
                         leadingIcon = {
                             Icon(Icons.Rounded.Search, contentDescription = null, tint = joshColors.textMuted)
                         },
@@ -438,6 +439,40 @@ fun StreamingScreen(
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 160.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            if (tracks.isNotEmpty()) {
+                                item {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(joshColors.buttonColor.copy(alpha = 0.14f))
+                                            .border(1.dp, joshColors.buttonColor.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                            .clickable { onPlayTracks(tracks, 0) }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Reproducción continua (${tracks.size} pistas)",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = joshColors.textColor,
+                                            )
+                                            Text(
+                                                text = "Sin cortes ni anuncios entre canciones",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = joshColors.textMuted,
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = "Reproducir cola continua",
+                                            tint = joshColors.buttonColor,
+                                        )
+                                    }
+                                }
+                            }
                             itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
                                 val isCurrent = track.id == currentTrackId
                                 val progressPct = downloadProgress[track.id]
@@ -603,7 +638,7 @@ private fun OpenWebShieldBrowser(modifier: Modifier = Modifier) {
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Escudo de rastreadores activo • Bloqueados: $blockedCount",
+            text = "Brave Shields activo • Anuncios/rastreadores bloqueados: $blockedCount",
             style = MaterialTheme.typography.labelSmall,
             color = joshColors.iconColor,
         )
@@ -613,14 +648,19 @@ private fun OpenWebShieldBrowser(modifier: Modifier = Modifier) {
                 WebView(ctx).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.javaScriptCanOpenWindowsAutomatically = false
+                    settings.setSupportMultipleWindows(false)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                     webViewClient = object : WebViewClient() {
                         override fun shouldInterceptRequest(
                             view: WebView?,
                             request: WebResourceRequest?,
                         ): WebResourceResponse? {
+                            val reqUrl = request?.url?.toString()
                             val host = request?.url?.host
-                            if (AdShieldBlocker.isBlockedHost(host)) {
+                            if (AdShieldBlocker.shouldBlockUrl(reqUrl, host)) {
                                 blockedCount++
+                                AdShieldBlocker.recordBlocked()
                                 return WebResourceResponse(
                                     "text/plain",
                                     "utf-8",
@@ -628,6 +668,11 @@ private fun OpenWebShieldBrowser(modifier: Modifier = Modifier) {
                                 )
                             }
                             return super.shouldInterceptRequest(view, request)
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            view?.evaluateJavascript(AdShieldBlocker.BRAVE_SHIELD_COSMETIC_JS, null)
                         }
                     }
                     loadUrl(currentUrl)

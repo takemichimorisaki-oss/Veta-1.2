@@ -77,3 +77,15 @@ data class CustomThemeEntity(
     val progressHex: Long,
     val createdAt: Long,
 )
+
+@Entity(tableName = "track_overrides")
+data class TrackOverrideEntity(
+    @PrimaryKey val trackId: String,
+    val customTitle: String? = null,
+    val customArtist: String? = null,
+    val customAlbum: String? = null,
+    val customGenre: String? = null,
+    val customArtworkUri: String? = null,
+    val isHidden: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis(),
+)

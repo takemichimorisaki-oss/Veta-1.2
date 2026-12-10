@@ -110,6 +110,8 @@ fun ThemeStudioSheet(
     onRestoreDefault: () -> Unit,
     onSelectBackground: (BackgroundStyle) -> Unit,
     onPickCustomBackground: (Uri?) -> Unit,
+    onChangeBackgroundBlur: (Float) -> Unit,
+    onChangeBackgroundDim: (Float) -> Unit,
     onSelectDiscStyle: (DiscStyle) -> Unit,
     onSelectLgbtFlag: (LgbtFlag) -> Unit,
     onDismiss: () -> Unit,
@@ -475,11 +477,28 @@ fun ThemeStudioSheet(
             // 4. BACKGROUND & DISC STYLE
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "Fondo del Reproductor",
+                text = "Personalización de Fondo",
                 style = MaterialTheme.typography.titleMedium,
                 color = joshColors.primaryAccent,
+                fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = joshColors.buttonColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pick_gallery_background_btn"),
+            ) {
+                Icon(Icons.Rounded.Image, contentDescription = null, tint = ObsidianBg)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Elegir Foto de la Galería como Fondo", color = ObsidianBg, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -500,6 +519,72 @@ fun ThemeStudioSheet(
                         leadingIcon = if (bg == BackgroundStyle.CUSTOM_IMAGE) {
                             { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
+                    )
+                }
+            }
+
+            if (themePrefs.backgroundStyle == BackgroundStyle.CUSTOM_IMAGE ||
+                themePrefs.backgroundStyle == BackgroundStyle.DYNAMIC_ART_BLUR
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ObsidianSurfaceElevated)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Desenfoque (Blur)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = joshColors.textColor,
+                        )
+                        Text(
+                            text = "${themePrefs.backgroundBlurDp.toInt()} dp",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = joshColors.primaryAccent,
+                        )
+                    }
+                    Slider(
+                        value = themePrefs.backgroundBlurDp,
+                        onValueChange = onChangeBackgroundBlur,
+                        valueRange = 0f..48f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = joshColors.progressColor,
+                            activeTrackColor = joshColors.progressColor,
+                        ),
+                        modifier = Modifier.testTag("bg_blur_slider"),
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Oscuridad / Opacidad (Dimmer)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = joshColors.textColor,
+                        )
+                        Text(
+                            text = "${(themePrefs.backgroundDimAlpha * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = joshColors.primaryAccent,
+                        )
+                    }
+                    Slider(
+                        value = themePrefs.backgroundDimAlpha,
+                        onValueChange = onChangeBackgroundDim,
+                        valueRange = 0.15f..0.92f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = joshColors.progressColor,
+                            activeTrackColor = joshColors.progressColor,
+                        ),
+                        modifier = Modifier.testTag("bg_dimmer_slider"),
                     )
                 }
             }

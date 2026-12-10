@@ -30,10 +30,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -103,6 +105,8 @@ fun NowPlayingScreen(
     onOpenSleepTimer: () -> Unit,
     onOpenDrivingMode: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenThemes: () -> Unit = {},
+    onOpenSongOptions: () -> Unit = {},
     onDownloadTrack: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onDismiss)
@@ -150,12 +154,17 @@ fun NowPlayingScreen(
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                ) {
                     Text(
                         text = "REPRODUCIENDO AHORA · ${track.sourceLabel.uppercase()}",
                         style = MaterialTheme.typography.labelSmall,
                         color = joshColors.primaryAccent,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = track.album,
@@ -166,32 +175,57 @@ fun NowPlayingScreen(
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(joshColors.glassSurface)
-                        .border(1.dp, joshColors.glassBorder, RoundedCornerShape(50))
-                        .clickable(onClick = onCycleDiscStyle)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("now_playing_disc_mode"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Album,
-                        contentDescription = "Cambiar vista de disco",
-                        tint = joshColors.primaryAccent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = themePrefs.discStyle.label.substringBefore(" "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = joshColors.textColor,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenThemes,
+                        modifier = Modifier.testTag("now_playing_themes"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Checkroom,
+                            contentDescription = "Temas y fondo",
+                            tint = joshColors.textColor,
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenSongOptions,
+                        modifier = Modifier.testTag("now_playing_more_options"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "Opciones de canción",
+                            tint = joshColors.textColor,
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(joshColors.glassSurface)
+                    .border(1.dp, joshColors.glassBorder, RoundedCornerShape(50))
+                    .clickable(onClick = onCycleDiscStyle)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("now_playing_disc_mode"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Album,
+                    contentDescription = "Cambiar vista de disco",
+                    tint = joshColors.primaryAccent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = themePrefs.discStyle.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = joshColors.textColor,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Center Visualization (4 Modes)
             Box(

@@ -106,6 +106,23 @@ fun DynamicBackground(
                 }
             }
 
+            BackgroundStyle.DARK_GRADIENT -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF06080E),
+                                    joshColors.barColor.copy(alpha = 0.92f),
+                                    joshColors.primaryAccent.copy(alpha = 0.18f),
+                                    Color(0xFF040509),
+                                ),
+                            ),
+                        ),
+                )
+            }
+
             BackgroundStyle.PRIDE_AURORA -> {
                 val auroraColors = if (themePrefs.lgbtFlag != LgbtFlag.HIDDEN && themePrefs.lgbtFlag.stripeHexes.size >= 3) {
                     listOf(
@@ -142,6 +159,11 @@ fun DynamicBackground(
             }
 
             BackgroundStyle.DYNAMIC_ART_BLUR -> {
+                val blurModifier = if (themePrefs.backgroundBlurDp > 0.5f) {
+                    Modifier.blur(themePrefs.backgroundBlurDp.dp)
+                } else {
+                    Modifier
+                }
                 if (!currentArtworkUri.isNullOrBlank()) {
                     AsyncImage(
                         model = currentArtworkUri,
@@ -149,8 +171,7 @@ fun DynamicBackground(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .blur(48.dp)
-                            .alpha(0.45f),
+                            .then(blurModifier),
                     )
                 } else {
                     Box(
@@ -159,9 +180,9 @@ fun DynamicBackground(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        joshColors.primaryAccent.copy(alpha = 0.22f),
+                                        joshColors.primaryAccent.copy(alpha = 0.26f),
                                         joshColors.backgroundColor,
-                                        joshColors.secondaryAccent.copy(alpha = 0.20f),
+                                        joshColors.secondaryAccent.copy(alpha = 0.24f),
                                     ),
                                 ),
                             ),
@@ -170,11 +191,20 @@ fun DynamicBackground(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(joshColors.backgroundColor.copy(alpha = 0.58f)),
+                        .background(
+                            joshColors.backgroundColor.copy(
+                                alpha = themePrefs.backgroundDimAlpha.coerceIn(0.15f, 0.92f),
+                            ),
+                        ),
                 )
             }
 
             BackgroundStyle.CUSTOM_IMAGE -> {
+                val blurModifier = if (themePrefs.backgroundBlurDp > 0.5f) {
+                    Modifier.blur(themePrefs.backgroundBlurDp.dp)
+                } else {
+                    Modifier
+                }
                 if (!themePrefs.customBackgroundUri.isNullOrBlank()) {
                     AsyncImage(
                         model = themePrefs.customBackgroundUri,
@@ -182,17 +212,19 @@ fun DynamicBackground(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(0.42f),
+                            .then(blurModifier),
                     )
                 }
+                val topAlpha = (themePrefs.backgroundDimAlpha * 0.88f).coerceIn(0.12f, 0.92f)
+                val bottomAlpha = (themePrefs.backgroundDimAlpha + 0.14f).coerceIn(0.25f, 0.96f)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    joshColors.backgroundColor.copy(alpha = 0.55f),
-                                    joshColors.backgroundColor.copy(alpha = 0.82f),
+                                    joshColors.backgroundColor.copy(alpha = topAlpha),
+                                    joshColors.backgroundColor.copy(alpha = bottomAlpha),
                                 ),
                             ),
                         ),
@@ -422,7 +454,7 @@ fun TrackListRow(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Detalles de pista") },
+                    text = { Text("Opciones y detalles") },
                     leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                     onClick = {
                         menuExpanded = false

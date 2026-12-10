@@ -433,6 +433,27 @@ class AudioEngineController(
         }
     }
 
+    fun syncUpdatedTrack(updated: Track) {
+        trackLookup[updated.id] = updated
+        _state.update { st ->
+            val updatedQueue = st.queue.map { if (it.id == updated.id) updated else it }
+            val updatedCurrent = if (st.currentTrack?.id == updated.id) updated else st.currentTrack
+            st.copy(
+                currentTrack = updatedCurrent,
+                queue = updatedQueue,
+            )
+        }
+        refreshWidgetsNow()
+    }
+
+    fun removeTrackById(trackId: String) {
+        trackLookup.remove(trackId)
+        val idx = _state.value.queue.indexOfFirst { it.id == trackId }
+        if (idx >= 0) {
+            removeFromQueue(idx)
+        }
+    }
+
     private fun Track.toMediaItem(): MediaItem {
         val extras = Bundle().apply {
             putString("track_id", id)

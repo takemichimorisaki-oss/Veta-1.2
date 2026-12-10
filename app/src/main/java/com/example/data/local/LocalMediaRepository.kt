@@ -1,15 +1,20 @@
 package com.example.data.local
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
 import android.media.MediaMetadataRetriever
+import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
 import com.example.data.model.CustomThemeSpec
 import com.example.data.model.ListeningStats
 import com.example.data.model.LocalVideo
@@ -17,6 +22,7 @@ import com.example.data.model.Playlist
 import com.example.data.model.SavedTheme
 import com.example.data.model.Track
 import com.example.data.model.TrackSource
+import com.example.data.model.TrackTechnicalInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -69,13 +75,24 @@ class LocalMediaRepository(
         }
     }
 
+    val hiddenTracksCount: Flow<Int> = musicDao.observeTrackOverrides().map { list ->
+        list.count { it.isHidden }
+    }
+
     val allLibraryTracks: Flow<List<Track>> = combine(
         mediaStoreTracks,
         musicDao.observeSavedTracks(),
-    ) { deviceTracks, savedEntities ->
+        musicDao.observeTrackOverrides(),
+    ) { deviceTracks, savedEntities, overrides ->
+        val overrideMap = overrides.associateBy { it.trackId }
         val savedTracks = savedEntities.map { it.toDomain() }
         val existingIds = savedTracks.map { it.id }.toSet()
-        savedTracks + deviceTracks.filterNot { it.id in existingIds }
+        val combined = savedTracks + deviceTracks.filterNot { it.id in existingIds }
+        combined.mapNotNull { track ->
+            val ov = overrideMap[track.id]
+            if (ov?.isHidden == true) return@mapNotNull null
+            if (ov == null) track else track.applyOverride(ov)
+        }
     }
 
     val playlists: Flow<List<Playlist>> = combine(
@@ -377,6 +394,211 @@ class LocalMediaRepository(
             }
             musicDao.deleteSavedTrack(track.id)
         }
+        musicDao.deleteTrackOverride(track.id)
+    }
+
+    suspend fun updateTrackCover(track: Track, croppedCoverUri: String): Track = withContext(Dispatchers.IO) {
+        val current = musicDao.getTrackOverride(track.id)
+        val next = (current ?: TrackOverrideEntity(trackId = track.id)).copy(
+            customArtworkUri = croppedCoverUri,
+            updatedAt = System.currentTimeMillis(),
+        )
+        musicDao.upsertTrackOverride(next)
+        track.copy(artworkUri = croppedCoverUri)
+    }
+
+    suspend fun renameTrack(track: Track, newTitle: String): Track = withContext(Dispatchers.IO) {
+        val clean = newTitle.trim().ifBlank { track.title }
+        val current = musicDao.getTrackOverride(track.id)
+        val next = (current ?: TrackOverrideEntity(trackId = track.id)).copy(
+            customTitle = clean,
+            updatedAt = System.currentTimeMillis(),
+        )
+        musicDao.upsertTrackOverride(next)
+        track.copy(title = clean)
+    }
+
+    suspend fun updateTrackTags(
+        track: Track,
+        title: String,
+        artist: String,
+        album: String,
+        genre: String,
+    ): Track = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim().ifBlank { track.title }
+        val cleanArtist = artist.trim().ifBlank { track.artist }
+        val cleanAlbum = album.trim().ifBlank { track.album }
+        val cleanGenre = genre.trim()
+        val current = musicDao.getTrackOverride(track.id)
+        val next = (current ?: TrackOverrideEntity(trackId = track.id)).copy(
+            customTitle = cleanTitle,
+            customArtist = cleanArtist,
+            customAlbum = cleanAlbum,
+            customGenre = cleanGenre,
+            updatedAt = System.currentTimeMillis(),
+        )
+        musicDao.upsertTrackOverride(next)
+        track.copy(
+            title = cleanTitle,
+            artist = cleanArtist,
+            album = cleanAlbum,
+            genre = cleanGenre,
+        )
+    }
+
+    suspend fun hideTrack(trackId: String) = withContext(Dispatchers.IO) {
+        val current = musicDao.getTrackOverride(trackId)
+        val next = (current ?: TrackOverrideEntity(trackId = trackId)).copy(
+            isHidden = true,
+            updatedAt = System.currentTimeMillis(),
+        )
+        musicDao.upsertTrackOverride(next)
+    }
+
+    suspend fun unhideAllTracks() = withContext(Dispatchers.IO) {
+        musicDao.unhideAllTracks()
+    }
+
+    suspend fun readTrackTechnicalInfo(track: Track): TrackTechnicalInfo = withContext(Dispatchers.IO) {
+        val parsed = Uri.parse(track.uriString)
+        var sizeBytes = 0L
+        var mimeType = ""
+        var durationMs = track.durationMs
+        var bitrateKbps = 0
+        var genre = track.genre
+
+        if (parsed.scheme == "file") {
+            val f = parsed.path?.let { File(it) }
+            if (f != null && f.exists()) {
+                sizeBytes = f.length()
+            }
+        } else if (parsed.scheme == "content") {
+            runCatching {
+                context.contentResolver.query(
+                    parsed,
+                    arrayOf(OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) {
+                        sizeBytes = c.getLong(0)
+                    }
+                }
+                mimeType = context.contentResolver.getType(parsed).orEmpty()
+            }
+        }
+
+        if (parsed.scheme == "file" || parsed.scheme == "content") {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, parsed)
+                val br = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()
+                if (br != null && br > 0) {
+                    bitrateKbps = (br / 1000).coerceAtLeast(1)
+                }
+                if (durationMs <= 0L) {
+                    durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+                }
+                if (genre.isBlank()) {
+                    genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE).orEmpty()
+                }
+                if (mimeType.isBlank()) {
+                    mimeType = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).orEmpty()
+                }
+            } catch (_: Exception) {
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+
+        TrackTechnicalInfo(
+            durationMs = durationMs,
+            sizeBytes = sizeBytes,
+            bitrateKbps = bitrateKbps,
+            mimeType = mimeType.ifBlank { track.sourceLabel },
+            genre = genre,
+            locationLabel = track.folderName,
+        )
+    }
+
+    fun prepareShareUri(track: Track): Uri? {
+        val parsed = Uri.parse(track.uriString)
+        return when (parsed.scheme) {
+            "content" -> parsed
+            "file" -> {
+                val file = parsed.path?.let { File(it) } ?: return null
+                if (!file.exists()) return null
+                runCatching {
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                }.getOrNull()
+            }
+            else -> null
+        }
+    }
+
+    suspend fun setAsRingtone(track: Track): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val parsed = Uri.parse(track.uriString)
+            val targetUri: Uri = when {
+                parsed.scheme == "content" && track.uriString.startsWith("content://media/") -> {
+                    parsed
+                }
+                parsed.scheme == "file" || parsed.scheme == "content" -> {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "${track.title.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.mp3")
+                        put(MediaStore.MediaColumns.TITLE, track.title)
+                        put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
+                        put(MediaStore.Audio.Media.ARTIST, track.artist)
+                        put(MediaStore.Audio.Media.IS_RINGTONE, true)
+                        put(MediaStore.Audio.Media.IS_NOTIFICATION, false)
+                        put(MediaStore.Audio.Media.IS_ALARM, false)
+                        put(MediaStore.Audio.Media.IS_MUSIC, false)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_RINGTONES)
+                        }
+                    }
+                    val inserted = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: error("No se pudo registrar el tono en MediaStore")
+                    context.contentResolver.openOutputStream(inserted)?.use { out ->
+                        context.contentResolver.openInputStream(parsed)?.use { input ->
+                            input.copyTo(out)
+                        } ?: error("No se pudo leer el archivo de audio")
+                    } ?: error("No se pudo escribir el tono")
+                    inserted
+                }
+                else -> error("Descarga la canción primero para usarla como tono de llamada")
+            }
+            RingtoneManager.setActualDefaultRingtoneUri(
+                context,
+                RingtoneManager.TYPE_RINGTONE,
+                targetUri,
+            )
+        }
+    }
+
+    suspend fun deletePhysicalTrack(track: Track): Boolean = withContext(Dispatchers.IO) {
+        val parsed = Uri.parse(track.uriString)
+        val deleted = when (parsed.scheme) {
+            "file" -> parsed.path?.let { File(it).delete() } ?: false
+            "content" -> runCatching {
+                context.contentResolver.delete(parsed, null, null) > 0
+            }.getOrDefault(false)
+            else -> false
+        }
+        musicDao.deleteSavedTrack(track.id)
+        musicDao.deleteTrackOverride(track.id)
+        if (deleted) {
+            mediaStoreTracks.value = mediaStoreTracks.value.filterNot { it.id == track.id }
+        }
+        deleted
+    }
+
+    suspend fun onExternalMediaDeleted(trackId: String) = withContext(Dispatchers.IO) {
+        musicDao.deleteSavedTrack(trackId)
+        musicDao.deleteTrackOverride(trackId)
+        mediaStoreTracks.value = mediaStoreTracks.value.filterNot { it.id == trackId }
     }
 
     suspend fun createPlaylist(name: String): Long {
@@ -515,6 +737,16 @@ class LocalMediaRepository(
             isVideo = isVideo,
             remoteTrackId = remoteTrackId,
             dateAddedSec = createdAt / 1000L,
+        )
+    }
+
+    private fun Track.applyOverride(ov: TrackOverrideEntity): Track {
+        return copy(
+            title = ov.customTitle?.takeIf { it.isNotBlank() } ?: title,
+            artist = ov.customArtist?.takeIf { it.isNotBlank() } ?: artist,
+            album = ov.customAlbum?.takeIf { it.isNotBlank() } ?: album,
+            genre = ov.customGenre?.takeIf { it.isNotBlank() } ?: genre,
+            artworkUri = ov.customArtworkUri?.takeIf { it.isNotBlank() } ?: artworkUri,
         )
     }
 

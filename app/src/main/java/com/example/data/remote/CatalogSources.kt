@@ -55,6 +55,7 @@ class AudiusCatalogSource(
             sourceLabel = sourceName,
             downloadAllowed = isDownloadable == true,
             remoteTrackId = id,
+            genre = genre ?: "",
         )
     }
 }
@@ -83,7 +84,7 @@ interface JamendoApi {
     suspend fun getTracks(
         @Query("client_id") clientId: String,
         @Query("format") format: String = "json",
-        @Query("limit") limit: Int = 20,
+        @Query("limit") limit: Int = 25,
         @Query("order") order: String = "popularity_total",
         @Query("tags") tags: String? = null,
         @Query("search") search: String? = null,
@@ -109,7 +110,7 @@ class JamendoCatalogSource(
         val cid = clientIdProvider().trim()
         if (cid.isEmpty()) return emptyList()
         val tag = genre?.takeIf { it != "Todo" }?.lowercase()
-        return api.getTracks(clientId = cid, tags = tag).results.mapNotNull { it.toTrack() }
+        return api.getTracks(clientId = cid, tags = tag).results.mapNotNull { it.toTrack(tag ?: "") }
     }
 
     override suspend fun search(query: String): List<Track> {
@@ -118,10 +119,10 @@ class JamendoCatalogSource(
         return api.getTracks(
             clientId = cid,
             search = query.trim().takeIf { it.isNotEmpty() },
-        ).results.mapNotNull { it.toTrack() }
+        ).results.mapNotNull { it.toTrack("") }
     }
 
-    private fun JamendoTrackDto.toTrack(): Track? {
+    private fun JamendoTrackDto.toTrack(tagHint: String): Track? {
         if (id.isBlank() || name.isBlank() || audio.isBlank()) return null
         val canDownload = audioDownloadAllowed == true && !audioDownload.isNullOrBlank()
         return Track(
@@ -137,6 +138,7 @@ class JamendoCatalogSource(
             sourceLabel = sourceName,
             downloadAllowed = canDownload,
             remoteTrackId = "jam_$id",
+            genre = tagHint.replaceFirstChar { it.uppercase() },
         )
     }
 }
@@ -153,9 +155,11 @@ class ArchiveOrgCatalogSource(
             "Lo-Fi" -> "mediatype:audio AND (subject:lofi OR subject:ambient)"
             "Rock" -> "mediatype:audio AND subject:rock"
             "Pop" -> "mediatype:audio AND subject:pop"
+            "Hip-Hop/Rap" -> "mediatype:audio AND (subject:hiphop OR subject:rap)"
+            "R&B/Soul" -> "mediatype:audio AND (subject:soul OR subject:rnb)"
             else -> "mediatype:audio AND collection:opensource_audio"
         }
-        return queryArchive(q)
+        return queryArchive(q, genre.orEmpty())
     }
 
     override suspend fun search(query: String): List<Track> {
@@ -163,15 +167,15 @@ class ArchiveOrgCatalogSource(
             "mediatype:audio AND collection:opensource_audio"
         } else {
             val safe = query.trim().replace("\"", "")
-            "mediatype:audio AND ($safe)"
+            "mediatype:audio AND (title:($safe) OR creator:($safe) OR collection:($safe) OR $safe)"
         }
-        return queryArchive(q)
+        return queryArchive(q, "")
     }
 
-    private fun queryArchive(lucenceQuery: String): List<Track> {
+    private fun queryArchive(lucenceQuery: String, genreHint: String): List<Track> {
         val encoded = URLEncoder.encode(lucenceQuery, "UTF-8")
         val url = "https://archive.org/advancedsearch.php?q=$encoded" +
-            "&fl[]=identifier&fl[]=title&fl[]=creator&sort[]=downloads+desc&rows=12&output=json"
+            "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=subject&sort[]=downloads+desc&rows=14&output=json"
         val req = Request.Builder().url(url).header("User-Agent", "JoshMusicPlayer/1.0").build()
         val bodyStr = okHttpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return emptyList()
@@ -184,6 +188,7 @@ class ArchiveOrgCatalogSource(
             val identifier = doc.optString("identifier")
             val title = doc.optString("title").ifBlank { identifier }
             val creator = doc.optString("creator").ifBlank { "Archivo Abierto" }
+            val subject = doc.optString("subject").ifBlank { genreHint }
             if (identifier.isBlank()) continue
             val mp3Url = resolveArchiveMp3(identifier) ?: continue
             tracks += Track(
@@ -199,6 +204,7 @@ class ArchiveOrgCatalogSource(
                 sourceLabel = sourceName,
                 downloadAllowed = true,
                 remoteTrackId = "arc_$identifier",
+                genre = subject,
             )
             if (tracks.size >= 8) break
         }

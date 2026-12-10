@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,9 +21,22 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `ad shield blocks known ad hosts`() {
+  fun `ad shield blocks known ad hosts and strips tracking params`() {
     assertEquals(true, com.example.data.remote.AdShieldBlocker.isBlockedHost("pagead2.googlesyndication.com"))
-    assertEquals(false, com.example.data.remote.AdShieldBlocker.isBlockedHost("api.audius.co"))
+    assertEquals(true, com.example.data.remote.AdShieldBlocker.shouldBlockUrl("https://cdn.example.com/prebid.js", "cdn.example.com"))
+    assertEquals(false, com.example.data.remote.AdShieldBlocker.shouldBlockUrl("https://api.audius.co/v1/tracks/trending", "api.audius.co"))
+
+    val url = "https://archive.org/download/sample/track.mp3?utm_source=ad&fbclid=123&keep=1".toHttpUrl()
+    val stripped = com.example.data.remote.AdShieldBlocker.stripTrackingParams(url)
+    assertEquals("https://archive.org/download/sample/track.mp3?keep=1", stripped.toString())
+
+    val tech = com.example.data.model.TrackTechnicalInfo(
+      durationMs = 195_000L,
+      sizeBytes = 4L * 1024L * 1024L,
+      bitrateKbps = 320,
+    )
+    assertEquals("4.0 MB", tech.formattedSizeMb)
+    assertEquals("320 kbps", tech.formattedBitrate)
   }
 
   @Test

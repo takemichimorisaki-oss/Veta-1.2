@@ -13,19 +13,49 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class StreamingRepository(
     private val context: Context,
     private val localMediaRepository: LocalMediaRepository,
 ) {
+    private val adShieldInterceptor = Interceptor { chain ->
+        val original = chain.request()
+        val url = original.url
+        if (AdShieldBlocker.shouldBlockUrl(url.toString(), url.host)) {
+            AdShieldBlocker.recordBlocked()
+            return@Interceptor Response.Builder()
+                .request(original)
+                .protocol(Protocol.HTTP_1_1)
+                .code(204)
+                .message("Blocked by Josh Brave-Shield")
+                .body("".toResponseBody("text/plain".toMediaType()))
+                .build()
+        }
+        val cleanUrl = AdShieldBlocker.stripTrackingParams(url)
+        val cleanReq = original.newBuilder()
+            .url(cleanUrl)
+            .removeHeader("X-Requested-With")
+            .header("DNT", "1")
+            .header("Sec-GPC", "1")
+            .build()
+        chain.proceed(cleanReq)
+    }
+
     private val okHttpClient = OkHttpClient.Builder()
+        .addInterceptor(adShieldInterceptor)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -167,12 +197,18 @@ class StreamingRepository(
 }
 
 object AdShieldBlocker {
+    private val blockedCounter = AtomicInteger(0)
+    private val _blockedCountFlow = MutableStateFlow(0)
+    val blockedCountFlow: StateFlow<Int> = _blockedCountFlow.asStateFlow()
+
     private val blockedHosts = setOf(
         "doubleclick.net",
         "googlesyndication.com",
         "googleadservices.com",
         "adservice.google.com",
         "pagead2.googlesyndication.com",
+        "google-analytics.com",
+        "googletagmanager.com",
         "adnxs.com",
         "ads.yahoo.com",
         "taboola.com",
@@ -183,6 +219,41 @@ object AdShieldBlocker {
         "rubiconproject.com",
         "criteo.com",
         "scorecardresearch.com",
+        "amazon-adsystem.com",
+        "adsafeprotected.com",
+        "moatads.com",
+        "quantserve.com",
+        "facebook.net",
+        "connect.facebook.net",
+        "analytics.tiktok.com",
+        "hotjar.com",
+        "mixpanel.com",
+        "segment.io",
+        "amplitude.com",
+        "appsflyer.com",
+        "adjust.com",
+        "unityads.unity3d.com",
+        "applovin.com",
+        "vungle.com",
+        "inmobi.com",
+        "chartboost.com",
+    )
+
+    private val blockedPathKeywords = listOf(
+        "/pagead/",
+        "/ads?",
+        "/adserver",
+        "/adsystem",
+        "/doubleclick",
+        "adsbygoogle",
+        "prebid.js",
+        "popunder",
+        "sponsored_ad",
+    )
+
+    private val trackingQueryKeys = setOf(
+        "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+        "fbclid", "gclid", "mc_cid", "mc_eid", "igshid", "_ga",
     )
 
     fun isBlockedHost(host: String?): Boolean {
@@ -190,4 +261,54 @@ object AdShieldBlocker {
         val lower = host.lowercase()
         return blockedHosts.any { lower == it || lower.endsWith(".$it") }
     }
+
+    fun shouldBlockUrl(url: String?, host: String?): Boolean {
+        if (isBlockedHost(host)) return true
+        if (url.isNullOrBlank()) return false
+        val lower = url.lowercase()
+        return blockedPathKeywords.any { lower.contains(it) }
+    }
+
+    fun stripTrackingParams(httpUrl: okhttp3.HttpUrl): okhttp3.HttpUrl {
+        val builder = httpUrl.newBuilder()
+        var modified = false
+        for (name in httpUrl.queryParameterNames) {
+            if (name.lowercase() in trackingQueryKeys) {
+                builder.removeAllQueryParameters(name)
+                modified = true
+            }
+        }
+        return if (modified) builder.build() else httpUrl
+    }
+
+    fun recordBlocked(): Int {
+        val next = blockedCounter.incrementAndGet()
+        _blockedCountFlow.value = next
+        return next
+    }
+
+    // Cosmetic ad/banner & popup shield script injected in WebView pages (Brave-style)
+    const val BRAVE_SHIELD_COSMETIC_JS: String = """
+        (function() {
+            try {
+                window.open = function() { return null; };
+                var style = document.getElementById('josh-brave-shield-css');
+                if (!style) {
+                    style = document.createElement('style');
+                    style.id = 'josh-brave-shield-css';
+                    style.innerHTML = `
+                        [id*="ad-banner"], [id*="google_ads"], [class*="ad-container"],
+                        [class*="sponsored"], [class*="promo-banner"], [class*="popup-ad"],
+                        iframe[src*="doubleclick"], iframe[src*="googlesyndication"],
+                        ins.adsbygoogle, .ad-slot, .adsbox {
+                            display: none !important;
+                            visibility: hidden !important;
+                            height: 0 !important;
+                        }
+                    `;
+                    (document.head || document.documentElement).appendChild(style);
+                }
+            } catch (e) {}
+        })();
+    """
 }

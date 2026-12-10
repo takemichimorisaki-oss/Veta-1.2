@@ -84,4 +84,20 @@ interface MusicDao {
 
     @Query("DELETE FROM custom_themes WHERE id = :themeId")
     suspend fun deleteCustomTheme(themeId: Long)
+
+    // Track Overrides (custom cover, tags, rename, hide)
+    @Query("SELECT * FROM track_overrides")
+    fun observeTrackOverrides(): Flow<List<TrackOverrideEntity>>
+
+    @Query("SELECT * FROM track_overrides WHERE trackId = :trackId LIMIT 1")
+    suspend fun getTrackOverride(trackId: String): TrackOverrideEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrackOverride(overrideEntity: TrackOverrideEntity)
+
+    @Query("UPDATE track_overrides SET isHidden = 0")
+    suspend fun unhideAllTracks()
+
+    @Query("DELETE FROM track_overrides WHERE trackId = :trackId")
+    suspend fun deleteTrackOverride(trackId: String)
 }

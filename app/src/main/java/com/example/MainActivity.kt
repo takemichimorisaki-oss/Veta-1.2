@@ -7,15 +7,22 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +41,9 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +51,15 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -68,6 +82,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.model.DiscStyle
 import com.example.data.model.Track
+import com.example.data.model.TrackSource
+import com.example.data.model.TrackTechnicalInfo
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.AudioPermissionExplanationScreen
 import com.example.ui.components.DrawerAction
@@ -82,6 +98,7 @@ import com.example.ui.components.JoshSplashOverlay
 import com.example.ui.components.NowPlayingScreen
 import com.example.ui.components.QueueBottomSheet
 import com.example.ui.components.SleepTimerDialog
+import com.example.ui.components.SongOptionsSheet
 import com.example.ui.components.ThemeStudioSheet
 import com.example.ui.components.WidgetPreviewDialog
 import com.example.ui.components.formatDuration
@@ -91,6 +108,7 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.StreamingScreen
 import com.example.ui.theme.JoshMusicTheme
 import com.example.ui.theme.LocalJoshColors
+import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.JoshMusicViewModel
@@ -146,11 +164,24 @@ fun JoshMusicRoot(
     val selectedSource by viewModel.selectedCatalogSource.collectAsStateWithLifecycle()
     val jamendoClientId by viewModel.jamendoClientId.collectAsStateWithLifecycle()
     val homeModulesOrder by viewModel.homeModulesOrder.collectAsStateWithLifecycle()
+    val hiddenTracksCount by viewModel.hiddenTracksCount.collectAsStateWithLifecycle()
     val streamingTracks by viewModel.streamingTracks.collectAsStateWithLifecycle()
     val streamingLoading by viewModel.streamingLoading.collectAsStateWithLifecycle()
     val streamingError by viewModel.streamingError.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+
+    DisposableEffect(themePrefs.keepScreenOn, context) {
+        val activity = context as? Activity
+        if (themePrefs.keepScreenOn) {
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusBanner) {
@@ -243,6 +274,42 @@ fun JoshMusicRoot(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var playlistTargetTrack by remember { mutableStateOf<Track?>(null) }
     var detailsTargetTrack by remember { mutableStateOf<Track?>(null) }
+    var songOptionsTargetTrack by remember { mutableStateOf<Track?>(null) }
+    var songOptionsTechInfo by remember { mutableStateOf(TrackTechnicalInfo()) }
+    var pendingDeleteTrack by remember { mutableStateOf<Track?>(null) }
+    var pendingRingtoneTrack by remember { mutableStateOf<Track?>(null) }
+
+    LaunchedEffect(songOptionsTargetTrack?.id) {
+        val target = songOptionsTargetTrack
+        if (target != null) {
+            songOptionsTechInfo = TrackTechnicalInfo(
+                durationMs = target.durationMs,
+                genre = target.genre,
+                locationLabel = target.folderName,
+            )
+            songOptionsTechInfo = viewModel.readTrackTechnicalInfo(target)
+        }
+    }
+
+    val deleteRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val track = pendingDeleteTrack
+        pendingDeleteTrack = null
+        if (result.resultCode == Activity.RESULT_OK && track != null) {
+            viewModel.onMediaStoreDeleteConfirmed(track)
+        }
+    }
+
+    val writeSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val track = pendingRingtoneTrack
+        pendingRingtoneTrack = null
+        if (track != null && Settings.System.canWrite(context)) {
+            viewModel.setTrackAsRingtone(track)
+        }
+    }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val navController = rememberNavController()
@@ -444,7 +511,7 @@ fun JoshMusicRoot(
                                     onDeletePlaylist = { viewModel.deletePlaylist(it) },
                                     onRemoveFromPlaylist = { plId, tId -> viewModel.removeTrackFromPlaylist(plId, tId) },
                                     onDeleteSavedTrack = { viewModel.removeSavedTrack(it) },
-                                    onShowTrackDetails = { detailsTargetTrack = it },
+                                    onShowTrackDetails = { songOptionsTargetTrack = it },
                                     onGoToStreaming = { navigateTab(NavRoutes.STREAMING) },
                                 )
                             }
@@ -529,6 +596,10 @@ fun JoshMusicRoot(
                         showDrivingMode = true
                     },
                     onOpenQueue = { showQueueSheet = true },
+                    onOpenThemes = { showThemeStudio = true },
+                    onOpenSongOptions = {
+                        songOptionsTargetTrack = playerState.currentTrack
+                    },
                     onDownloadTrack = {
                         playerState.currentTrack?.let { viewModel.downloadTrack(it) }
                     },
@@ -562,9 +633,108 @@ fun JoshMusicRoot(
                     onRestoreDefault = { viewModel.restoreDefaultTheme() },
                     onSelectBackground = { viewModel.setBackgroundStyle(it) },
                     onPickCustomBackground = { viewModel.setCustomBackgroundUri(it) },
+                    onChangeBackgroundBlur = { viewModel.setBackgroundBlurDp(it) },
+                    onChangeBackgroundDim = { viewModel.setBackgroundDimAlpha(it) },
                     onSelectDiscStyle = { viewModel.setDiscStyle(it) },
                     onSelectLgbtFlag = { viewModel.setLgbtFlag(it) },
                     onDismiss = { showThemeStudio = false },
+                )
+            }
+
+            songOptionsTargetTrack?.let { targetTrack ->
+                val isFav = targetTrack.id in favoriteIds
+                SongOptionsSheet(
+                    track = targetTrack,
+                    isFavorite = isFav,
+                    keepScreenOn = themePrefs.keepScreenOn,
+                    techInfo = songOptionsTechInfo,
+                    onDismiss = { songOptionsTargetTrack = null },
+                    onToggleFavorite = { viewModel.toggleFavorite(targetTrack.id, isFav) },
+                    onChangeCoverSaved = { croppedUri ->
+                        viewModel.updateTrackCover(targetTrack, croppedUri) { updated ->
+                            songOptionsTargetTrack = updated
+                        }
+                    },
+                    onRenameTrack = { newName ->
+                        viewModel.renameTrack(targetTrack, newName) { updated ->
+                            songOptionsTargetTrack = updated
+                        }
+                    },
+                    onEditTags = { title, artist, album, genre ->
+                        viewModel.updateTrackTags(targetTrack, title, artist, album, genre) { updated ->
+                            songOptionsTargetTrack = updated
+                        }
+                    },
+                    onPlayNext = { viewModel.addNextInQueue(targetTrack) },
+                    onAddToPlaylist = {
+                        songOptionsTargetTrack = null
+                        playlistTargetTrack = targetTrack
+                    },
+                    onToggleKeepScreenOn = { viewModel.setKeepScreenOn(it) },
+                    onSetAsRingtone = {
+                        if (Settings.System.canWrite(context)) {
+                            viewModel.setTrackAsRingtone(targetTrack)
+                        } else {
+                            pendingRingtoneTrack = targetTrack
+                            val permIntent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                            writeSettingsLauncher.launch(permIntent)
+                        }
+                    },
+                    onShareTrack = {
+                        val shareUri = viewModel.prepareShareUri(targetTrack)
+                        if (shareUri != null) {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "audio/*"
+                                putExtra(Intent.EXTRA_STREAM, shareUri)
+                                putExtra(Intent.EXTRA_SUBJECT, "${targetTrack.title} - ${targetTrack.artist}")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Compartir canción"))
+                        } else {
+                            val textShare = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "Escucha \"${targetTrack.title}\" de ${targetTrack.artist} (${targetTrack.sourceLabel}): ${targetTrack.uriString}",
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(textShare, "Compartir canción"))
+                        }
+                    },
+                    onSearchOnYouTube = {
+                        val q = Uri.encode("${targetTrack.title} ${targetTrack.artist}")
+                        val ytIntent = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://www.youtube.com/results?search_query=$q"),
+                        )
+                        context.startActivity(ytIntent)
+                    },
+                    onHideTrack = {
+                        viewModel.hideTrack(targetTrack)
+                        songOptionsTargetTrack = null
+                    },
+                    onDeleteFromDevice = {
+                        if (targetTrack.source == TrackSource.ONLINE_STREAM) {
+                            viewModel.removeTrackFromQueueOnly(targetTrack)
+                        } else if (
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                            targetTrack.uriString.startsWith("content://media/")
+                        ) {
+                            pendingDeleteTrack = targetTrack
+                            val pendingIntent = MediaStore.createDeleteRequest(
+                                context.contentResolver,
+                                listOf(Uri.parse(targetTrack.uriString)),
+                            )
+                            deleteRequestLauncher.launch(
+                                IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+                            )
+                        } else {
+                            viewModel.deletePhysicalTrack(targetTrack)
+                        }
+                        songOptionsTargetTrack = null
+                    },
                 )
             }
 
@@ -645,13 +815,45 @@ fun JoshMusicRoot(
             }
 
             if (showSettingsDialog) {
-                InfoDialog(
-                    title = "Ajustes de Reproducción",
-                    body = "Motor de Audio: Media3 ExoPlayer + MediaSessionService\n" +
-                        "Reproducción en segundo plano: Activa\n" +
-                        "Ecualizador Hardware: ${if (audioPrefs.eqEnabled) "Activo (${audioPrefs.eqPreset.label})" else "Apagado"}\n" +
-                        "Tema Activo: ${themePrefs.accent.label}",
-                    onDismiss = { showSettingsDialog = false },
+                AlertDialog(
+                    onDismissRequest = { showSettingsDialog = false },
+                    containerColor = ObsidianSurface,
+                    title = { Text("Ajustes y Personalización", color = joshColors.textColor) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Motor de Audio: Media3 ExoPlayer + MediaSessionService\n" +
+                                    "Reproducción en segundo plano: Activa · Cero anuncios\n" +
+                                    "Ecualizador Hardware: ${if (audioPrefs.eqEnabled) "Activo (${audioPrefs.eqPreset.label})" else "Apagado"}\n" +
+                                    "Tema Activo: ${themePrefs.accent.label}\n" +
+                                    "Fondo: ${themePrefs.backgroundStyle.label}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = joshColors.textMuted,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(
+                                onClick = {
+                                    showSettingsDialog = false
+                                    showThemeStudio = true
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = joshColors.buttonColor),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Personalizar Fondo y Tema", color = ObsidianBg)
+                            }
+                            if (hiddenTracksCount > 0) {
+                                OutlinedButton(
+                                    onClick = { viewModel.unhideAllTracks() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Restaurar canciones ocultas ($hiddenTracksCount)")
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showSettingsDialog = false }) { Text("Cerrar") }
+                    },
                 )
             }
 

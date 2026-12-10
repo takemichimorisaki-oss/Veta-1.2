@@ -25,6 +25,7 @@ import com.example.data.model.SortOrder
 import com.example.data.model.ThemeAccent
 import com.example.data.model.ThemePreferences
 import com.example.data.model.Track
+import com.example.data.model.TrackTechnicalInfo
 import com.example.data.model.UserProfile
 import com.example.data.remote.StreamingRepository
 import com.example.player.AudioEngineController
@@ -81,6 +82,9 @@ class JoshMusicViewModel(
 
     val homeModulesOrder: StateFlow<List<HomeModuleType>> = preferencesRepository.homeModulesOrder
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeModuleType.entries)
+
+    val hiddenTracksCount: StateFlow<Int> = localMediaRepository.hiddenTracksCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     private val _librarySearchQuery = MutableStateFlow("")
     val librarySearchQuery: StateFlow<String> = _librarySearchQuery.asStateFlow()
@@ -283,6 +287,90 @@ class JoshMusicViewModel(
         }
     }
 
+    suspend fun readTrackTechnicalInfo(track: Track): TrackTechnicalInfo {
+        return localMediaRepository.readTrackTechnicalInfo(track)
+    }
+
+    fun updateTrackCover(track: Track, croppedCoverUri: String, onUpdated: (Track) -> Unit = {}) {
+        viewModelScope.launch {
+            val updated = localMediaRepository.updateTrackCover(track, croppedCoverUri)
+            audioEngineController.syncUpdatedTrack(updated)
+            onUpdated(updated)
+            _statusBanner.value = "Portada actualizada"
+        }
+    }
+
+    fun renameTrack(track: Track, newTitle: String, onUpdated: (Track) -> Unit = {}) {
+        viewModelScope.launch {
+            val updated = localMediaRepository.renameTrack(track, newTitle)
+            audioEngineController.syncUpdatedTrack(updated)
+            onUpdated(updated)
+            _statusBanner.value = "Nombre actualizado"
+        }
+    }
+
+    fun updateTrackTags(
+        track: Track,
+        title: String,
+        artist: String,
+        album: String,
+        genre: String,
+        onUpdated: (Track) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val updated = localMediaRepository.updateTrackTags(track, title, artist, album, genre)
+            audioEngineController.syncUpdatedTrack(updated)
+            onUpdated(updated)
+            _statusBanner.value = "Etiquetas guardadas"
+        }
+    }
+
+    fun hideTrack(track: Track) {
+        viewModelScope.launch {
+            localMediaRepository.hideTrack(track.id)
+            audioEngineController.removeTrackById(track.id)
+            _statusBanner.value = "\"${track.title}\" ocultada de la biblioteca"
+        }
+    }
+
+    fun unhideAllTracks() {
+        viewModelScope.launch {
+            localMediaRepository.unhideAllTracks()
+            _statusBanner.value = "Canciones ocultas restauradas"
+        }
+    }
+
+    fun prepareShareUri(track: Track): Uri? = localMediaRepository.prepareShareUri(track)
+
+    fun setTrackAsRingtone(track: Track) {
+        viewModelScope.launch {
+            localMediaRepository.setAsRingtone(track)
+                .onSuccess { _statusBanner.value = "Establecido como tono de llamada: ${track.title}" }
+                .onFailure { _statusBanner.value = it.localizedMessage ?: "No se pudo cambiar el tono" }
+        }
+    }
+
+    fun deletePhysicalTrack(track: Track) {
+        viewModelScope.launch {
+            localMediaRepository.deletePhysicalTrack(track)
+            audioEngineController.removeTrackById(track.id)
+            _statusBanner.value = "Eliminado del dispositivo: ${track.title}"
+        }
+    }
+
+    fun onMediaStoreDeleteConfirmed(track: Track) {
+        viewModelScope.launch {
+            localMediaRepository.onExternalMediaDeleted(track.id)
+            audioEngineController.removeTrackById(track.id)
+            _statusBanner.value = "Eliminado del dispositivo: ${track.title}"
+        }
+    }
+
+    fun removeTrackFromQueueOnly(track: Track) {
+        audioEngineController.removeTrackById(track.id)
+        _statusBanner.value = "Quitado de la cola"
+    }
+
     // Streaming actions
     fun setStreamQuery(query: String) {
         _streamSearchQuery.value = query
@@ -372,6 +460,18 @@ class JoshMusicViewModel(
 
     fun setCustomBackgroundUri(uri: Uri?) {
         viewModelScope.launch { preferencesRepository.setCustomBackgroundUri(uri?.toString()) }
+    }
+
+    fun setBackgroundBlurDp(blurDp: Float) {
+        viewModelScope.launch { preferencesRepository.setBackgroundBlurDp(blurDp) }
+    }
+
+    fun setBackgroundDimAlpha(alpha: Float) {
+        viewModelScope.launch { preferencesRepository.setBackgroundDimAlpha(alpha) }
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setKeepScreenOn(enabled) }
     }
 
     fun setDiscStyle(style: DiscStyle) {
