@@ -3,10 +3,12 @@ package com.example.data.remote
 import android.content.Context
 import com.example.data.local.LocalMediaRepository
 import com.example.data.model.Track
-import com.example.data.model.TrackSource
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,33 +35,81 @@ class StreamingRepository(
         .addLast(KotlinJsonAdapterFactory())
         .build()
 
-    private val api: AudiusApi = Retrofit.Builder()
+    private val moshiConverter = MoshiConverterFactory.create(moshi)
+
+    private val audiusApi: AudiusApi = Retrofit.Builder()
         .baseUrl("https://api.audius.co/")
         .client(okHttpClient)
-        .addConverterFactory(MoshiConverterFactory.create(moshi))
+        .addConverterFactory(moshiConverter)
         .build()
         .create(AudiusApi::class.java)
+
+    @Volatile
+    private var currentJamendoClientId: String = ""
+
+    // Extensible list of legal MusicCatalogSource providers
+    private val catalogSources: List<MusicCatalogSource> = listOf(
+        AudiusCatalogSource(audiusApi),
+        ArchiveOrgCatalogSource(okHttpClient),
+        JamendoCatalogSource(okHttpClient, moshiConverter) { currentJamendoClientId },
+    )
+
+    val availableSourceNames: List<String> = listOf("Todas") + catalogSources.map { it.sourceName }
 
     private val _downloadProgress = MutableStateFlow<Map<String, Int>>(emptyMap())
     val downloadProgress: StateFlow<Map<String, Int>> = _downloadProgress.asStateFlow()
 
-    suspend fun getTrending(genre: String? = null): Result<List<Track>> = withContext(Dispatchers.IO) {
+    suspend fun getTrending(
+        genre: String? = null,
+        sourceName: String = "Todas",
+        jamendoClientId: String = "",
+    ): Result<List<Track>> = withContext(Dispatchers.IO) {
+        currentJamendoClientId = jamendoClientId
+        val selected = selectSources(sourceName)
         runCatching {
-            api.getTrendingTracks(genre = genre?.takeIf { it != "Todo" }).data.mapNotNull { it.toTrack() }
-        }
-    }
-
-    suspend fun search(query: String): Result<List<Track>> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (query.isBlank()) {
-                api.getTrendingTracks().data.mapNotNull { it.toTrack() }
+            val results = coroutineScope {
+                selected.map { src ->
+                    async { runCatching { src.getTrending(genre) }.getOrDefault(emptyList()) }
+                }.awaitAll().flatten()
+            }
+            if (results.isEmpty() && selected.isNotEmpty()) {
+                // Retry Audius cleanly if combined call returned nothing
+                selected.first().getTrending(genre)
             } else {
-                api.searchTracks(query = query.trim()).data.mapNotNull { it.toTrack() }
+                results
             }
         }
     }
 
+    suspend fun search(
+        query: String,
+        sourceName: String = "Todas",
+        jamendoClientId: String = "",
+    ): Result<List<Track>> = withContext(Dispatchers.IO) {
+        currentJamendoClientId = jamendoClientId
+        val selected = selectSources(sourceName)
+        runCatching {
+            coroutineScope {
+                selected.map { src ->
+                    async { runCatching { src.search(query) }.getOrDefault(emptyList()) }
+                }.awaitAll().flatten()
+            }
+        }
+    }
+
+    private fun selectSources(sourceName: String): List<MusicCatalogSource> {
+        return if (sourceName == "Todas") {
+            catalogSources
+        } else {
+            catalogSources.filter { it.sourceName.equals(sourceName, ignoreCase = true) }
+                .ifEmpty { catalogSources }
+        }
+    }
+
     suspend fun downloadTrackToLocal(track: Track): Result<File> = withContext(Dispatchers.IO) {
+        if (!track.downloadAllowed) {
+            return@withContext Result.failure(IllegalStateException("Descarga no permitida por esta fuente"))
+        }
         val trackId = track.remoteTrackId ?: track.id
         runCatching {
             _downloadProgress.value = _downloadProgress.value + (track.id to 1)
@@ -106,30 +156,13 @@ class StreamingRepository(
                 durationMs = track.durationMs,
                 localFile = targetFile,
                 artworkUrl = track.artworkUri,
+                sourceLabel = track.sourceLabel,
             )
             _downloadProgress.value = _downloadProgress.value - track.id
             targetFile
         }.onFailure {
             _downloadProgress.value = _downloadProgress.value - track.id
         }
-    }
-
-    private fun AudiusTrackDto.toTrack(): Track? {
-        if (id.isBlank() || title.isBlank()) return null
-        val streamUrl = "https://api.audius.co/v1/tracks/$id/stream?app_name=JoshMusicPlayer"
-        val art = artwork?.medium ?: artwork?.large ?: artwork?.small
-        return Track(
-            id = "aud_$id",
-            title = title,
-            artist = user?.name?.ifBlank { user.handle } ?: "Artista Audius",
-            album = genre ?: "Streaming HD",
-            folderName = "Streaming",
-            durationMs = duration * 1000L,
-            uriString = streamUrl,
-            artworkUri = art,
-            source = TrackSource.ONLINE_STREAM,
-            remoteTrackId = id,
-        )
     }
 }
 

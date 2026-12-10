@@ -145,14 +145,14 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Minimizar reproductor",
-                        tint = TextPrimary,
+                        tint = joshColors.textColor,
                         modifier = Modifier.size(30.dp),
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "REPRODUCIENDO AHORA",
+                        text = "REPRODUCIENDO AHORA · ${track.sourceLabel.uppercase()}",
                         style = MaterialTheme.typography.labelSmall,
                         color = joshColors.primaryAccent,
                         fontWeight = FontWeight.Bold,
@@ -160,7 +160,7 @@ fun NowPlayingScreen(
                     Text(
                         text = track.album,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = joshColors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -186,7 +186,7 @@ fun NowPlayingScreen(
                     Text(
                         text = themePrefs.discStyle.label.substringBefore(" "),
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextPrimary,
+                        color = joshColors.textColor,
                     )
                 }
             }
@@ -219,7 +219,7 @@ fun NowPlayingScreen(
                         text = track.title,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        color = joshColors.textColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -227,12 +227,12 @@ fun NowPlayingScreen(
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextSecondary,
+                        color = joshColors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (track.source == TrackSource.ONLINE_STREAM && onDownloadTrack != null) {
+                if (track.source == TrackSource.ONLINE_STREAM && track.downloadAllowed && onDownloadTrack != null) {
                     IconButton(
                         onClick = onDownloadTrack,
                         modifier = Modifier.testTag("now_playing_download"),
@@ -240,7 +240,7 @@ fun NowPlayingScreen(
                         Icon(
                             imageVector = Icons.Rounded.Download,
                             contentDescription = "Descargar pista sin conexión",
-                            tint = joshColors.primaryAccent,
+                            tint = joshColors.iconColor,
                         )
                     }
                 }
@@ -260,8 +260,8 @@ fun NowPlayingScreen(
                     onSeek((seekFraction * duration).toLong())
                 },
                 colors = SliderDefaults.colors(
-                    thumbColor = joshColors.primaryAccent,
-                    activeTrackColor = joshColors.primaryAccent,
+                    thumbColor = joshColors.progressColor,
+                    activeTrackColor = joshColors.progressColor,
                     inactiveTrackColor = TextSecondary.copy(alpha = 0.25f),
                 ),
                 modifier = Modifier
@@ -278,12 +278,12 @@ fun NowPlayingScreen(
                         if (isSeeking) (seekFraction * duration).toLong() else playerState.positionMs,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = joshColors.textMuted,
                 )
                 Text(
                     text = formatDuration(duration),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = joshColors.textMuted,
                 )
             }
 
@@ -302,7 +302,7 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "Aleatorio",
-                        tint = if (playerState.shuffleEnabled) joshColors.primaryAccent else TextSecondary,
+                        tint = if (playerState.shuffleEnabled) joshColors.iconColor else joshColors.textMuted,
                     )
                 }
 
@@ -313,7 +313,7 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Anterior",
-                        tint = TextPrimary,
+                        tint = joshColors.textColor,
                         modifier = Modifier.size(36.dp),
                     )
                 }
@@ -322,7 +322,7 @@ fun NowPlayingScreen(
                     modifier = Modifier
                         .size(72.dp)
                         .clip(CircleShape)
-                        .background(joshColors.accentBrush)
+                        .background(joshColors.buttonColor)
                         .clickable(onClick = onTogglePlayPause)
                         .testTag("now_playing_play_pause"),
                     contentAlignment = Alignment.Center,
@@ -342,7 +342,7 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Siguiente",
-                        tint = TextPrimary,
+                        tint = joshColors.textColor,
                         modifier = Modifier.size(36.dp),
                     )
                 }
@@ -360,9 +360,9 @@ fun NowPlayingScreen(
                         imageVector = repeatIcon,
                         contentDescription = "Repetir",
                         tint = if (playerState.repeatMode != Player.REPEAT_MODE_OFF) {
-                            joshColors.primaryAccent
+                            joshColors.iconColor
                         } else {
-                            TextSecondary
+                            joshColors.textMuted
                         },
                     )
                 }
@@ -385,7 +385,7 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Rounded.Equalizer,
                         contentDescription = "Ecualizador",
-                        tint = joshColors.primaryAccent,
+                        tint = joshColors.iconColor,
                     )
                 }
                 IconButton(onClick = onOpenSleepTimer) {
@@ -393,9 +393,9 @@ fun NowPlayingScreen(
                         imageVector = Icons.Rounded.Bedtime,
                         contentDescription = "Temporizador de Sueño",
                         tint = if (playerState.sleepTimerRemainingSec != null || playerState.stopAfterCurrentTrack) {
-                            joshColors.primaryAccent
+                            joshColors.iconColor
                         } else {
-                            TextSecondary
+                            joshColors.textMuted
                         },
                     )
                 }
@@ -403,14 +403,14 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Rounded.DirectionsCar,
                         contentDescription = "Modo conductor",
-                        tint = TextSecondary,
+                        tint = joshColors.textMuted,
                     )
                 }
                 IconButton(onClick = onOpenQueue) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = "Cola",
-                        tint = TextSecondary,
+                        tint = joshColors.textMuted,
                     )
                 }
             }

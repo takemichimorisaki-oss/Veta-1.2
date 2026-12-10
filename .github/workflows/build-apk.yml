@@ -1,0 +1,70 @@
+name: Compilar y Publicar APK (Música Josh)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Compilar APK Android Nativo
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configurar Android SDK y Licencias
+        uses: android-actions/setup-android@v3
+
+      - name: Aceptar licencias de Android SDK
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
+      - name: Cachear Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Preparar keystore y entorno
+        run: |
+          if [ -f "debug.keystore.base64" ] && [ ! -f "debug.keystore" ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f ".env" ] && [ -f ".env.example" ]; then
+            cp .env.example .env
+          fi
+          chmod +x gradlew
+
+      - name: Compilar APK Android Nativo
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Preparar archivo APK para descarga
+        run: |
+          mkdir -p release-apk
+          cp app/build/outputs/apk/debug/app-debug.apk release-apk/Musica-Josh.apk
+
+      - name: Subir APK a GitHub Actions (Descarga directa)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Musica-Josh-APK
+          path: release-apk/Musica-Josh.apk
+          if-no-files-found: error
+
+      - name: Publicar APK en GitHub Releases
+        uses: softprops/action-gh-release@v2
+        continue-on-error: true
+        with:
+          tag_name: latest-apk
+          name: "Reproductor de Música Josh (APK)"
+          body: "APK compilado automáticamente desde GitHub Actions. Descarga Musica-Josh.apk e instálalo en tu Android."
+          files: release-apk/Musica-Josh.apk
+          prerelease: false

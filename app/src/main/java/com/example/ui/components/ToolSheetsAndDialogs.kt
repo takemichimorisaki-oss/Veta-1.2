@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -77,12 +76,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AudioToolPreferences
-import com.example.data.model.BackgroundStyle
-import com.example.data.model.DiscStyle
 import com.example.data.model.EqPreset
 import com.example.data.model.Playlist
-import com.example.data.model.ThemeAccent
-import com.example.data.model.ThemePreferences
 import com.example.data.model.Track
 import com.example.data.model.UserProfile
 import com.example.player.PlayerUiState
@@ -92,149 +87,6 @@ import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun ThemeStudioSheet(
-    themePrefs: ThemePreferences,
-    onSelectAccent: (ThemeAccent) -> Unit,
-    onSelectBackground: (BackgroundStyle) -> Unit,
-    onPickCustomBackground: (Uri?) -> Unit,
-    onSelectDiscStyle: (DiscStyle) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val joshColors = LocalJoshColors.current
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri -> if (uri != null) onPickCustomBackground(uri) },
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = ObsidianSurface,
-        contentColor = TextPrimary,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-        ) {
-            Text(
-                text = "Personalización VIP (Gratis)",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            MlmPrideFlagBar(height = 5.dp)
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                text = "Color de Acento",
-                style = MaterialTheme.typography.titleMedium,
-                color = joshColors.primaryAccent,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ThemeAccent.entries.forEach { accent ->
-                    val selected = accent == themePrefs.accent
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) Color(accent.primaryHex).copy(alpha = 0.22f) else ObsidianSurfaceElevated)
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) Color(accent.primaryHex) else joshColors.glassBorder,
-                                shape = RoundedCornerShape(50),
-                            )
-                            .clickable { onSelectAccent(accent) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("theme_accent_${accent.name.lowercase()}"),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(Color(accent.primaryHex)),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = accent.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-            Text(
-                text = "Fondo del Reproductor",
-                style = MaterialTheme.typography.titleMedium,
-                color = joshColors.primaryAccent,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                BackgroundStyle.entries.forEach { bg ->
-                    FilterChip(
-                        selected = themePrefs.backgroundStyle == bg,
-                        onClick = {
-                            if (bg == BackgroundStyle.CUSTOM_IMAGE) {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            } else {
-                                onSelectBackground(bg)
-                            }
-                        },
-                        label = { Text(bg.label) },
-                        leadingIcon = if (bg == BackgroundStyle.CUSTOM_IMAGE) {
-                            { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = joshColors.primaryAccent.copy(alpha = 0.22f),
-                            selectedLabelColor = joshColors.primaryAccent,
-                        ),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-            Text(
-                text = "Diseño del Disco en Pantalla Completa",
-                style = MaterialTheme.typography.titleMedium,
-                color = joshColors.primaryAccent,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DiscStyle.entries.forEach { style ->
-                    FilterChip(
-                        selected = themePrefs.discStyle == style,
-                        onClick = { onSelectDiscStyle(style) },
-                        label = { Text(style.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = joshColors.primaryAccent.copy(alpha = 0.22f),
-                            selectedLabelColor = joshColors.primaryAccent,
-                        ),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -612,6 +464,7 @@ fun QueueBottomSheet(
     queue: List<Track>,
     currentIndex: Int,
     onSelectIndex: (Int) -> Unit,
+    onRemoveIndex: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val joshColors = LocalJoshColors.current
@@ -685,6 +538,13 @@ fun QueueBottomSheet(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "Actual",
                                     tint = joshColors.primaryAccent,
+                                )
+                            }
+                            IconButton(onClick = { onRemoveIndex(idx) }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Quitar de cola",
+                                    tint = TextSecondary,
                                 )
                             }
                         }
@@ -820,57 +680,118 @@ fun WidgetPreviewDialog(
     onDismiss: () -> Unit,
 ) {
     val joshColors = LocalJoshColors.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    fun pinWidget(providerClass: Class<*>) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val mgr = android.appwidget.AppWidgetManager.getInstance(context)
+            if (mgr.isRequestPinAppWidgetSupported) {
+                val component = android.content.ComponentName(context, providerClass)
+                mgr.requestPinAppWidget(component, null, null)
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ObsidianSurface,
-        title = { Text("Vista previa de Widget", color = TextPrimary) },
+        title = { Text("Widgets de Pantalla de Inicio", color = TextPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
                 Text(
-                    "Diseño compacto oscuro con controles directos para tu pantalla de inicio.",
+                    "Sincronizados en tiempo real con MediaSession y los colores del tema activo.",
                     color = TextSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                 )
-                Box(
+
+                // 1. Compacto 4x1
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(joshColors.accentBrush)
-                        .padding(14.dp),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ObsidianSurfaceElevated)
+                        .border(1.dp, joshColors.glassBorder, RoundedCornerShape(18.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TrackArtwork(
-                            artworkUri = currentTrack?.artworkUri,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = currentTrack?.title ?: "Música Josh",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                            )
-                            Text(
-                                text = currentTrack?.artist ?: "Listo para sonar",
-                                color = Color.White.copy(alpha = 0.85f),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        IconButton(onClick = onTogglePlay) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = "Play/Pause",
-                                tint = Color.White,
-                            )
+                        Text("Compacto (4x1)", color = joshColors.primaryAccent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { pinWidget(com.example.widget.CompactMusicWidgetProvider::class.java) }) {
+                            Text("Añadir")
                         }
                     }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(joshColors.barColor)
+                            .padding(10.dp),
+                    ) {
+                        TrackArtwork(artworkUri = currentTrack?.artworkUri, contentDescription = null, modifier = Modifier.size(42.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(currentTrack?.title ?: "Música Josh", color = joshColors.textColor, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(currentTrack?.artist ?: "Listo para sonar", color = joshColors.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
+                        IconButton(onClick = onTogglePlay) {
+                            Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play", tint = joshColors.primaryAccent)
+                        }
+                    }
+                }
+
+                // 2. Extendido 4x2 con Disco Giratorio
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ObsidianSurfaceElevated)
+                        .border(1.dp, joshColors.glassBorder, RoundedCornerShape(18.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Disco Giratorio (4x2)", color = joshColors.primaryAccent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { pinWidget(com.example.widget.ExtendedDiscWidgetProvider::class.java) }) {
+                            Text("Añadir")
+                        }
+                    }
+                    Text(
+                        "Incluye disco del tema activo, barra de progreso en vivo, botón de favorito y controles.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                // 3. Minimalista Transparente 2x2
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ObsidianSurfaceElevated)
+                        .border(1.dp, joshColors.glassBorder, RoundedCornerShape(18.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Minimalista Transparente (2x2)", color = joshColors.primaryAccent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { pinWidget(com.example.widget.MinimalTransparentWidgetProvider::class.java) }) {
+                            Text("Añadir")
+                        }
+                    }
+                    Text(
+                        "Carátula redondeada translúcida con botón central Play/Pausa adaptable al fondo.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Entendido") }
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
         },
     )
 }

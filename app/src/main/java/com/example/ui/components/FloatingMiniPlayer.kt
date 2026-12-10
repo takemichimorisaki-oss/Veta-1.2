@@ -194,7 +194,7 @@ fun FloatingMiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(2.5.dp),
-            color = Color.White,
+            color = joshColors.progressColor,
             trackColor = Color.Black.copy(alpha = 0.25f),
         )
     }

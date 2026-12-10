@@ -12,7 +12,7 @@ class AppContainer(application: Application) {
     val preferencesRepository = PreferencesRepository(application)
     val localMediaRepository = LocalMediaRepository(application, database.musicDao())
     val streamingRepository = StreamingRepository(application, localMediaRepository)
-    val audioEngineController = AudioEngineController(application, localMediaRepository)
+    val audioEngineController = AudioEngineController(application, localMediaRepository, preferencesRepository)
 }
 
 class JoshMusicApp : Application() {

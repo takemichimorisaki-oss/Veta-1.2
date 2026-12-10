@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_minimal_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_translucent"
+    android:padding="8dp">
+
+    <ImageView
+        android:id="@+id/widget_minimal_art"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="Carátula"
+        android:scaleType="centerCrop"
+        android:src="@drawable/josh_app_icon_fg" />
+
+    <ImageButton
+        android:id="@+id/widget_minimal_play"
+        android:layout_width="54dp"
+        android:layout_height="54dp"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_play_circle"
+        android:contentDescription="Reproducir o Pausar"
+        android:src="@android:drawable/ic_media_play"
+        android:tint="#FFFFFFFF" />
+
+</FrameLayout>

@@ -55,14 +55,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.model.LgbtFlag
 import com.example.data.model.ListeningStats
 import com.example.data.model.UserProfile
 import com.example.ui.components.MlmPrideFlagBar
 import com.example.ui.theme.LocalJoshColors
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianSurfaceElevated
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun ProfileScreen(
@@ -91,14 +89,14 @@ fun ProfileScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onOpenDrawer) {
-                    Icon(Icons.Rounded.Menu, contentDescription = "Menú", tint = TextPrimary)
+                    Icon(Icons.Rounded.Menu, contentDescription = "Menú", tint = joshColors.textColor)
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Mío",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
+                    color = joshColors.textColor,
                 )
             }
         }
@@ -152,7 +150,7 @@ fun ProfileScreen(
                             text = userProfile.name,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
+                            color = joshColors.textColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -160,7 +158,7 @@ fun ProfileScreen(
                         Text(
                             text = userProfile.status,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
+                            color = joshColors.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -173,12 +171,14 @@ fun ProfileScreen(
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = "Editar perfil",
-                            tint = joshColors.primaryAccent,
+                            tint = joshColors.iconColor,
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                MlmPrideFlagBar(height = 4.dp)
+                if (joshColors.lgbtFlag != LgbtFlag.HIDDEN) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    MlmPrideFlagBar(height = 4.dp)
+                }
             }
         }
 
@@ -226,7 +226,7 @@ fun ProfileScreen(
         item {
             Button(
                 onClick = onShareApp,
-                colors = ButtonDefaults.buttonColors(containerColor = joshColors.primaryAccent),
+                colors = ButtonDefaults.buttonColors(containerColor = joshColors.buttonColor),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -320,14 +320,14 @@ private fun StatGridCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(joshColors.glassSurface)
+            .background(joshColors.cardColor)
             .border(1.dp, joshColors.glassBorder, RoundedCornerShape(18.dp))
             .padding(14.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = joshColors.primaryAccent,
+            tint = joshColors.iconColor,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -335,7 +335,7 @@ private fun StatGridCard(
             text = value,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = TextPrimary,
+            color = joshColors.textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -343,7 +343,7 @@ private fun StatGridCard(
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
+            color = joshColors.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -362,7 +362,7 @@ private fun FeaturedCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(ObsidianSurfaceElevated)
+            .background(joshColors.cardColor)
             .border(1.dp, joshColors.glassBorder, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(16.dp),
@@ -371,14 +371,14 @@ private fun FeaturedCard(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(joshColors.primaryAccent.copy(alpha = 0.16f)),
+                .background(joshColors.iconColor.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = title, tint = joshColors.primaryAccent)
+            Icon(icon, contentDescription = title, tint = joshColors.iconColor)
         }
         Spacer(modifier = Modifier.height(10.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TextPrimary)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = joshColors.textColor)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = joshColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -397,16 +397,16 @@ private fun ToolListRow(
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = joshColors.primaryAccent)
+        Icon(icon, contentDescription = null, tint = joshColors.iconColor)
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = joshColors.textColor)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = joshColors.textMuted)
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = TextSecondary,
+            tint = joshColors.textMuted,
         )
     }
 }

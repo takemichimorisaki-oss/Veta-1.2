@@ -8,11 +8,14 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         SavedTrackEntity::class,
+        FavoriteTrackEntity::class,
         PlaylistEntity::class,
         PlaylistTrackCrossRef::class,
         ListeningHistoryEntity::class,
+        SavedVideoEntity::class,
+        CustomThemeEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,7 +31,9 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "josh_music_db",
-                ).build().also { INSTANCE = it }
+                ).fallbackToDestructiveMigration(false)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

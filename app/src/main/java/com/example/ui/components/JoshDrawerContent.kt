@@ -48,11 +48,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.LgbtFlag
 import com.example.ui.theme.LocalJoshColors
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 
 enum class DrawerAction {
     THEMES,
@@ -84,8 +81,8 @@ fun JoshDrawerContent(
     )
 
     ModalDrawerSheet(
-        drawerContainerColor = ObsidianSurface,
-        drawerContentColor = TextPrimary,
+        drawerContainerColor = joshColors.barColor,
+        drawerContentColor = joshColors.textColor,
         modifier = Modifier.width(305.dp),
     ) {
         Column(
@@ -100,7 +97,7 @@ fun JoshDrawerContent(
                         Brush.verticalGradient(
                             listOf(
                                 joshColors.secondaryAccent.copy(alpha = 0.28f),
-                                ObsidianSurface,
+                                joshColors.barColor,
                             ),
                         ),
                     )
@@ -123,34 +120,36 @@ fun JoshDrawerContent(
                                 text = "Reproductor de Música Josh",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
+                                color = joshColors.textColor,
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(joshColors.primaryAccent.copy(alpha = 0.16f))
+                                    .background(joshColors.iconColor.copy(alpha = 0.16f))
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Verified,
                                     contentDescription = null,
-                                    tint = joshColors.primaryAccent,
+                                    tint = joshColors.iconColor,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "Funciones PRO desbloqueadas (Sin anuncios)",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = joshColors.primaryAccent,
+                                    color = joshColors.iconColor,
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-                    MlmPrideFlagBar(height = 5.dp)
+                    if (joshColors.lgbtFlag != LgbtFlag.HIDDEN) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        MlmPrideFlagBar(height = 5.dp)
+                    }
                 }
             }
 
@@ -188,14 +187,14 @@ private fun DrawerOptionItem(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = TextPrimary,
+                color = joshColors.textColor,
             )
         },
         icon = {
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = joshColors.primaryAccent,
+                tint = joshColors.iconColor,
             )
         },
         selected = false,

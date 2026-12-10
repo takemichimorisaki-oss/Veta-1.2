@@ -10,8 +10,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AudioToolPreferences
 import com.example.data.model.BackgroundStyle
+import com.example.data.model.CustomThemeSpec
 import com.example.data.model.DiscStyle
 import com.example.data.model.EqPreset
+import com.example.data.model.HomeModuleType
+import com.example.data.model.LgbtFlag
 import com.example.data.model.ThemeAccent
 import com.example.data.model.ThemePreferences
 import com.example.data.model.UserProfile
@@ -27,6 +30,8 @@ class PreferencesRepository(private val context: Context) {
         val BACKGROUND_STYLE = stringPreferencesKey("background_style")
         val CUSTOM_BG_URI = stringPreferencesKey("custom_bg_uri")
         val DISC_STYLE = stringPreferencesKey("disc_style")
+        val LGBT_FLAG = stringPreferencesKey("lgbt_flag")
+        val CUSTOM_THEME_DATA = stringPreferencesKey("custom_theme_data")
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
         val EQ_BANDS = stringPreferencesKey("eq_bands")
@@ -34,6 +39,8 @@ class PreferencesRepository(private val context: Context) {
         val PROFILE_NAME = stringPreferencesKey("profile_name")
         val PROFILE_STATUS = stringPreferencesKey("profile_status")
         val PROFILE_AVATAR = stringPreferencesKey("profile_avatar")
+        val JAMENDO_CLIENT_ID = stringPreferencesKey("jamendo_client_id")
+        val HOME_MODULES_ORDER = stringPreferencesKey("home_modules_order")
     }
 
     val themePreferences: Flow<ThemePreferences> = context.dataStore.data.map { prefs ->
@@ -43,11 +50,17 @@ class PreferencesRepository(private val context: Context) {
             ?: BackgroundStyle.PRIDE_AURORA
         val discStyle = prefs[Keys.DISC_STYLE]?.let { runCatching { DiscStyle.valueOf(it) }.getOrNull() }
             ?: DiscStyle.VINYL
+        val lgbtFlag = prefs[Keys.LGBT_FLAG]?.let { runCatching { LgbtFlag.valueOf(it) }.getOrNull() }
+            ?: LgbtFlag.MLM_PRIDE
+        val customTheme = prefs[Keys.CUSTOM_THEME_DATA]?.let(::decodeCustomTheme)
+
         ThemePreferences(
             accent = accent,
             backgroundStyle = bgStyle,
             customBackgroundUri = prefs[Keys.CUSTOM_BG_URI],
             discStyle = discStyle,
+            lgbtFlag = lgbtFlag,
+            customTheme = customTheme,
         )
     }
 
@@ -77,8 +90,44 @@ class PreferencesRepository(private val context: Context) {
         )
     }
 
+    val jamendoClientId: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.JAMENDO_CLIENT_ID] ?: ""
+    }
+
+    val homeModulesOrder: Flow<List<HomeModuleType>> = context.dataStore.data.map { prefs ->
+        val saved = prefs[Keys.HOME_MODULES_ORDER]
+            ?.split(",")
+            ?.mapNotNull { name -> runCatching { HomeModuleType.valueOf(name) }.getOrNull() }
+            ?.distinct()
+            .orEmpty()
+        val missing = HomeModuleType.entries.filterNot { it in saved }
+        saved + missing
+    }
+
     suspend fun setThemeAccent(accent: ThemeAccent) {
-        context.dataStore.edit { it[Keys.ACCENT] = accent.name }
+        context.dataStore.edit {
+            it[Keys.ACCENT] = accent.name
+            it.remove(Keys.CUSTOM_THEME_DATA)
+            if (it[Keys.BACKGROUND_STYLE] == BackgroundStyle.SOLID_CUSTOM.name) {
+                it[Keys.BACKGROUND_STYLE] = BackgroundStyle.PRIDE_AURORA.name
+            }
+        }
+    }
+
+    suspend fun setCustomTheme(spec: CustomThemeSpec) {
+        context.dataStore.edit {
+            it[Keys.CUSTOM_THEME_DATA] = encodeCustomTheme(spec)
+            it[Keys.BACKGROUND_STYLE] = BackgroundStyle.SOLID_CUSTOM.name
+        }
+    }
+
+    suspend fun restoreDefaultTheme() {
+        context.dataStore.edit {
+            it[Keys.ACCENT] = ThemeAccent.MLM_PRIDE.name
+            it[Keys.BACKGROUND_STYLE] = BackgroundStyle.PRIDE_AURORA.name
+            it.remove(Keys.CUSTOM_THEME_DATA)
+            it.remove(Keys.CUSTOM_BG_URI)
+        }
     }
 
     suspend fun setBackgroundStyle(style: BackgroundStyle) {
@@ -94,6 +143,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setDiscStyle(style: DiscStyle) {
         context.dataStore.edit { it[Keys.DISC_STYLE] = style.name }
+    }
+
+    suspend fun setLgbtFlag(flag: LgbtFlag) {
+        context.dataStore.edit { it[Keys.LGBT_FLAG] = flag.name }
     }
 
     suspend fun setEqEnabled(enabled: Boolean) {
@@ -126,5 +179,41 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.PROFILE_STATUS] = status.ifBlank { "Disfruta la música" }
             if (avatarUri == null) it.remove(Keys.PROFILE_AVATAR) else it[Keys.PROFILE_AVATAR] = avatarUri
         }
+    }
+
+    suspend fun setJamendoClientId(clientId: String) {
+        context.dataStore.edit { it[Keys.JAMENDO_CLIENT_ID] = clientId.trim() }
+    }
+
+    suspend fun setHomeModulesOrder(order: List<HomeModuleType>) {
+        context.dataStore.edit {
+            it[Keys.HOME_MODULES_ORDER] = order.joinToString(",") { item -> item.name }
+        }
+    }
+
+    private fun encodeCustomTheme(spec: CustomThemeSpec): String {
+        return listOf(
+            spec.backgroundHex,
+            spec.textHex,
+            spec.buttonHex,
+            spec.iconHex,
+            spec.barHex,
+            spec.cardHex,
+            spec.progressHex,
+        ).joinToString(",")
+    }
+
+    private fun decodeCustomTheme(raw: String): CustomThemeSpec? {
+        val parts = raw.split(",").mapNotNull { it.toLongOrNull() }
+        if (parts.size != 7) return null
+        return CustomThemeSpec(
+            backgroundHex = parts[0],
+            textHex = parts[1],
+            buttonHex = parts[2],
+            iconHex = parts[3],
+            barHex = parts[4],
+            cardHex = parts[5],
+            progressHex = parts[6],
+        )
     }
 }

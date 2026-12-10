@@ -1,10 +1,13 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -13,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -65,6 +69,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.model.DiscStyle
 import com.example.data.model.Track
 import com.example.ui.components.AddToPlaylistDialog
+import com.example.ui.components.AudioPermissionExplanationScreen
 import com.example.ui.components.DrawerAction
 import com.example.ui.components.DrivingModeOverlay
 import com.example.ui.components.DynamicBackground
@@ -73,6 +78,7 @@ import com.example.ui.components.EqualizerAndBoosterSheet
 import com.example.ui.components.FloatingMiniPlayer
 import com.example.ui.components.InfoDialog
 import com.example.ui.components.JoshDrawerContent
+import com.example.ui.components.JoshSplashOverlay
 import com.example.ui.components.NowPlayingScreen
 import com.example.ui.components.QueueBottomSheet
 import com.example.ui.components.SleepTimerDialog
@@ -88,6 +94,7 @@ import com.example.ui.theme.LocalJoshColors
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.JoshMusicViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 object NavRoutes {
@@ -120,6 +127,7 @@ fun JoshMusicRoot(
 ) {
     val context = LocalContext.current
     val themePrefs by viewModel.themePreferences.collectAsStateWithLifecycle()
+    val savedThemes by viewModel.savedThemes.collectAsStateWithLifecycle()
     val audioPrefs by viewModel.audioToolPreferences.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
@@ -127,12 +135,17 @@ fun JoshMusicRoot(
     val libraryTracks by viewModel.libraryTracks.collectAsStateWithLifecycle()
     val allRawTracks by viewModel.allRawTracks.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteTrackIds.collectAsStateWithLifecycle()
     val recentTracks by viewModel.recentTracks.collectAsStateWithLifecycle()
+    val savedVideos by viewModel.savedVideos.collectAsStateWithLifecycle()
     val searchQuery by viewModel.librarySearchQuery.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
 
     val streamQuery by viewModel.streamSearchQuery.collectAsStateWithLifecycle()
     val selectedGenre by viewModel.selectedGenre.collectAsStateWithLifecycle()
+    val selectedSource by viewModel.selectedCatalogSource.collectAsStateWithLifecycle()
+    val jamendoClientId by viewModel.jamendoClientId.collectAsStateWithLifecycle()
+    val homeModulesOrder by viewModel.homeModulesOrder.collectAsStateWithLifecycle()
     val streamingTracks by viewModel.streamingTracks.collectAsStateWithLifecycle()
     val streamingLoading by viewModel.streamingLoading.collectAsStateWithLifecycle()
     val streamingError by viewModel.streamingError.collectAsStateWithLifecycle()
@@ -157,18 +170,51 @@ fun JoshMusicRoot(
             ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED,
         )
     }
+    var showSplash by remember { mutableStateOf(true) }
+    var showPermissionExplanation by remember { mutableStateOf(false) }
+    var permissionPermanentlyDenied by remember { mutableStateOf(false) }
+
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasAudioPermission = granted
-        if (granted) viewModel.refreshDeviceAudio()
+        if (granted) {
+            showPermissionExplanation = false
+            permissionPermanentlyDenied = false
+            viewModel.refreshDeviceAudio()
+        } else {
+            val activity = context as? Activity
+            val canShowRationale = activity != null &&
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, audioPermission)
+            permissionPermanentlyDenied = !canShowRationale
+            showPermissionExplanation = true
+        }
     }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { }
 
+    val settingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val nowGranted = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+        hasAudioPermission = nowGranted
+        if (nowGranted) {
+            showPermissionExplanation = false
+            permissionPermanentlyDenied = false
+            viewModel.refreshDeviceAudio()
+        }
+    }
+
     LaunchedEffect(Unit) {
+        delay(950L)
+        showSplash = false
+        if (!hasAudioPermission) {
+            audioPermissionLauncher.launch(audioPermission)
+        } else {
+            viewModel.refreshDeviceAudio()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
@@ -234,7 +280,7 @@ fun JoshMusicRoot(
         context.startActivity(Intent.createChooser(shareIntent, "Compartir Música Josh"))
     }
 
-    JoshMusicTheme(accent = themePrefs.accent) {
+    JoshMusicTheme(themePrefs = themePrefs) {
         val joshColors = LocalJoshColors.current
         Box(modifier = Modifier.fillMaxSize()) {
             DynamicBackground(
@@ -294,7 +340,7 @@ fun JoshMusicRoot(
                             }
 
                             NavigationBar(
-                                containerColor = ObsidianSurface.copy(alpha = 0.94f),
+                                containerColor = joshColors.barColor.copy(alpha = 0.96f),
                                 windowInsets = WindowInsets.navigationBars,
                             ) {
                                 tabs.forEach { tab ->
@@ -344,10 +390,17 @@ fun JoshMusicRoot(
                                     libraryTracks = libraryTracks,
                                     recentTracks = recentTracks,
                                     recommendedTracks = streamingTracks,
+                                    playlists = playlists,
+                                    audioPrefs = audioPrefs,
+                                    homeModulesOrder = homeModulesOrder,
+                                    onMoveHomeModule = { idx, delta -> viewModel.moveHomeModule(idx, delta) },
+                                    onToggleEq = { viewModel.setEqEnabled(it) },
+                                    onSelectEqPreset = { viewModel.setEqPreset(it) },
                                     onOpenDrawer = { scope.launch { drawerState.open() } },
                                     onOpenThemes = { showThemeStudio = true },
                                     onOpenEqualizer = { showEqualizer = true },
                                     onOpenDrivingMode = { showDrivingMode = true },
+                                    onOpenWidgets = { showWidgetPreview = true },
                                     onImportFiles = { importAudioLauncher.launch(arrayOf("audio/*")) },
                                     onPlayTracks = { list, idx, shuf ->
                                         viewModel.playTracks(list, idx, shuf)
@@ -362,6 +415,7 @@ fun JoshMusicRoot(
                                 MusicLibraryScreen(
                                     tracks = libraryTracks,
                                     allRawTracks = allRawTracks,
+                                    favoriteIds = favoriteIds,
                                     playlists = playlists,
                                     currentTrackId = playerState.currentTrack?.id,
                                     isPlaying = playerState.isPlaying,
@@ -384,9 +438,11 @@ fun JoshMusicRoot(
                                         viewModel.playTracks(list, idx, shuf)
                                     },
                                     onPlayNext = { viewModel.addNextInQueue(it) },
+                                    onToggleFavorite = { id, fav -> viewModel.toggleFavorite(id, fav) },
                                     onAddToPlaylistRequest = { playlistTargetTrack = it },
                                     onCreatePlaylist = { viewModel.createPlaylist(it) },
                                     onDeletePlaylist = { viewModel.deletePlaylist(it) },
+                                    onRemoveFromPlaylist = { plId, tId -> viewModel.removeTrackFromPlaylist(plId, tId) },
                                     onDeleteSavedTrack = { viewModel.removeSavedTrack(it) },
                                     onShowTrackDetails = { detailsTargetTrack = it },
                                     onGoToStreaming = { navigateTab(NavRoutes.STREAMING) },
@@ -400,7 +456,10 @@ fun JoshMusicRoot(
                                 StreamingScreen(
                                     searchQuery = streamQuery,
                                     selectedGenre = selectedGenre,
+                                    selectedSource = selectedSource,
+                                    jamendoClientId = jamendoClientId,
                                     tracks = streamingTracks,
+                                    savedVideos = savedVideos,
                                     downloadedIds = downloadedIds,
                                     downloadProgress = downloadProgress,
                                     isLoading = streamingLoading,
@@ -409,10 +468,15 @@ fun JoshMusicRoot(
                                     onQueryChange = { viewModel.setStreamQuery(it) },
                                     onSearchSubmit = { viewModel.searchStreams() },
                                     onSelectGenre = { viewModel.loadTrendingStreams(it) },
+                                    onSelectSource = { viewModel.selectCatalogSource(it) },
+                                    onSaveJamendoClientId = { viewModel.setJamendoClientId(it) },
                                     onPlayTracks = { list, idx ->
                                         viewModel.playTracks(list, idx, false)
                                     },
                                     onDownloadTrack = { viewModel.downloadTrack(it) },
+                                    onImportLocalVideo = { uri, cb -> viewModel.importLocalVideo(uri, cb) },
+                                    onSaveVideoPosition = { u, pos, dur -> viewModel.saveVideoPosition(u, pos, dur) },
+                                    onDeleteLocalVideo = { viewModel.deleteLocalVideo(it) },
                                     onOpenDrawer = { scope.launch { drawerState.open() } },
                                 )
                             }
@@ -490,10 +554,16 @@ fun JoshMusicRoot(
             if (showThemeStudio) {
                 ThemeStudioSheet(
                     themePrefs = themePrefs,
+                    savedThemes = savedThemes,
                     onSelectAccent = { viewModel.setThemeAccent(it) },
+                    onApplyCustomTheme = { viewModel.applyCustomTheme(it) },
+                    onSaveNamedTheme = { name, spec -> viewModel.saveNamedCustomTheme(name, spec) },
+                    onDeleteSavedTheme = { viewModel.deleteSavedTheme(it) },
+                    onRestoreDefault = { viewModel.restoreDefaultTheme() },
                     onSelectBackground = { viewModel.setBackgroundStyle(it) },
                     onPickCustomBackground = { viewModel.setCustomBackgroundUri(it) },
                     onSelectDiscStyle = { viewModel.setDiscStyle(it) },
+                    onSelectLgbtFlag = { viewModel.setLgbtFlag(it) },
                     onDismiss = { showThemeStudio = false },
                 )
             }
@@ -524,6 +594,7 @@ fun JoshMusicRoot(
                     queue = playerState.queue,
                     currentIndex = playerState.currentIndex,
                     onSelectIndex = { viewModel.skipToQueueIndex(it) },
+                    onRemoveIndex = { viewModel.removeFromQueue(it) },
                     onDismiss = { showQueueSheet = false },
                 )
             }
@@ -583,6 +654,26 @@ fun JoshMusicRoot(
                     onDismiss = { showSettingsDialog = false },
                 )
             }
+
+            if (showPermissionExplanation && !hasAudioPermission) {
+                AudioPermissionExplanationScreen(
+                    permanentlyDenied = permissionPermanentlyDenied,
+                    onGrantPermission = { audioPermissionLauncher.launch(audioPermission) },
+                    onOpenSettings = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                        }
+                        settingsLauncher.launch(intent)
+                    },
+                    onContinueWithoutPermission = { showPermissionExplanation = false },
+                    onImportManual = {
+                        showPermissionExplanation = false
+                        importAudioLauncher.launch(arrayOf("audio/*"))
+                    },
+                )
+            }
+
+            JoshSplashOverlay(visible = showSplash)
         }
     }
 }

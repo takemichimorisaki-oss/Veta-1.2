@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.BackgroundStyle
+import com.example.data.model.LgbtFlag
 import com.example.data.model.ThemePreferences
 import com.example.data.model.Track
 import com.example.data.model.TrackSource
@@ -58,12 +60,8 @@ import com.example.ui.theme.LocalJoshColors
 import com.example.ui.theme.MlmDarkTeal
 import com.example.ui.theme.MlmDeepViolet
 import com.example.ui.theme.MlmIndigo
-import com.example.ui.theme.MlmPrideFlagColors
 import com.example.ui.theme.MlmSkyBlue
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import java.util.Locale
 
 @Composable
@@ -76,9 +74,13 @@ fun DynamicBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianBg),
+            .background(joshColors.backgroundColor),
     ) {
         when (themePrefs.backgroundStyle) {
+            BackgroundStyle.SOLID_CUSTOM -> {
+                // Uses joshColors.backgroundColor directly
+            }
+
             BackgroundStyle.DARK_TEXTURE -> {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     drawCircle(
@@ -105,24 +107,33 @@ fun DynamicBackground(
             }
 
             BackgroundStyle.PRIDE_AURORA -> {
+                val auroraColors = if (themePrefs.lgbtFlag != LgbtFlag.HIDDEN && themePrefs.lgbtFlag.stripeHexes.size >= 3) {
+                    listOf(
+                        Color(themePrefs.lgbtFlag.stripeHexes.first()),
+                        Color(themePrefs.lgbtFlag.stripeHexes[themePrefs.lgbtFlag.stripeHexes.size / 2]),
+                        Color(themePrefs.lgbtFlag.stripeHexes.last()),
+                    )
+                } else {
+                    listOf(MlmDarkTeal, MlmSkyBlue, MlmIndigo, MlmDeepViolet)
+                }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(MlmDarkTeal.copy(alpha = 0.24f), Color.Transparent),
+                            colors = listOf(auroraColors[0].copy(alpha = 0.24f), Color.Transparent),
                             center = Offset(size.width * 0.18f, size.height * 0.12f),
                             radius = size.maxDimension * 0.55f,
                         ),
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(MlmSkyBlue.copy(alpha = 0.15f), Color.Transparent),
+                            colors = listOf(auroraColors[1 % auroraColors.size].copy(alpha = 0.15f), Color.Transparent),
                             center = Offset(size.width * 0.88f, size.height * 0.34f),
                             radius = size.maxDimension * 0.45f,
                         ),
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(MlmIndigo.copy(alpha = 0.22f), MlmDeepViolet.copy(alpha = 0.12f), Color.Transparent),
+                            colors = listOf(auroraColors.last().copy(alpha = 0.22f), Color.Transparent),
                             center = Offset(size.width * 0.5f, size.height * 0.82f),
                             radius = size.maxDimension * 0.6f,
                         ),
@@ -149,7 +160,7 @@ fun DynamicBackground(
                                 Brush.verticalGradient(
                                     listOf(
                                         joshColors.primaryAccent.copy(alpha = 0.22f),
-                                        ObsidianBg,
+                                        joshColors.backgroundColor,
                                         joshColors.secondaryAccent.copy(alpha = 0.20f),
                                     ),
                                 ),
@@ -159,7 +170,7 @@ fun DynamicBackground(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(ObsidianBg.copy(alpha = 0.58f)),
+                        .background(joshColors.backgroundColor.copy(alpha = 0.58f)),
                 )
             }
 
@@ -180,8 +191,8 @@ fun DynamicBackground(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    ObsidianBg.copy(alpha = 0.55f),
-                                    ObsidianBg.copy(alpha = 0.82f),
+                                    joshColors.backgroundColor.copy(alpha = 0.55f),
+                                    joshColors.backgroundColor.copy(alpha = 0.82f),
                                 ),
                             ),
                         ),
@@ -196,18 +207,22 @@ fun MlmPrideFlagBar(
     modifier: Modifier = Modifier,
     height: Dp = 4.dp,
 ) {
+    val joshColors = LocalJoshColors.current
+    val flag = joshColors.lgbtFlag
+    if (flag == LgbtFlag.HIDDEN || flag.stripeHexes.isEmpty()) return
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(50)),
     ) {
-        MlmPrideFlagColors.forEach { stripe ->
+        flag.stripeHexes.forEach { hex ->
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(height)
-                    .background(stripe),
+                    .background(Color(hex)),
             )
         }
     }
@@ -239,7 +254,7 @@ fun TrackArtwork(
         Icon(
             imageVector = Icons.Rounded.MusicNote,
             contentDescription = null,
-            tint = TextPrimary.copy(alpha = 0.65f),
+            tint = joshColors.textColor.copy(alpha = 0.65f),
             modifier = Modifier.size(24.dp),
         )
         if (!artworkUri.isNullOrBlank()) {
@@ -260,7 +275,7 @@ fun TrackArtwork(
                 Icon(
                     imageVector = Icons.Rounded.GraphicEq,
                     contentDescription = "Reproduciendo",
-                    tint = joshColors.primaryAccent,
+                    tint = joshColors.iconColor,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -273,6 +288,8 @@ fun TrackListRow(
     track: Track,
     isCurrent: Boolean,
     isPlaying: Boolean,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToPlaylist: () -> Unit,
@@ -289,14 +306,14 @@ fun TrackListRow(
             .clip(RoundedCornerShape(14.dp))
             .background(
                 if (isCurrent) {
-                    joshColors.primaryAccent.copy(alpha = 0.14f)
+                    joshColors.primaryAccent.copy(alpha = 0.16f)
                 } else {
-                    joshColors.glassSurface.copy(alpha = 0.52f)
+                    joshColors.cardColor.copy(alpha = 0.84f)
                 },
             )
             .border(
                 width = 1.dp,
-                color = if (isCurrent) joshColors.primaryAccent.copy(alpha = 0.45f) else joshColors.glassBorder,
+                color = if (isCurrent) joshColors.primaryAccent.copy(alpha = 0.48f) else joshColors.glassBorder,
                 shape = RoundedCornerShape(14.dp),
             )
             .clickable(onClick = onClick)
@@ -316,7 +333,7 @@ fun TrackListRow(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (isCurrent) joshColors.primaryAccent else TextPrimary,
+                color = if (isCurrent) joshColors.primaryAccent else joshColors.textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -325,7 +342,7 @@ fun TrackListRow(
                 Text(
                     text = "${track.artist} • ${track.album}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
+                    color = joshColors.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -334,11 +351,32 @@ fun TrackListRow(
                     Text(
                         text = "  ${formatDuration(track.durationMs)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
+                        color = joshColors.textMuted.copy(alpha = 0.78f),
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "Fuente: ${track.sourceLabel}",
+                style = MaterialTheme.typography.labelSmall,
+                color = joshColors.iconColor.copy(alpha = 0.9f),
+                maxLines = 1,
+            )
         }
+
+        IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("track_fav_${track.id}"),
+        ) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
+                tint = if (isFavorite) joshColors.primaryAccent else joshColors.textMuted,
+            )
+        }
+
         Box {
             IconButton(
                 onClick = { menuExpanded = true },
@@ -347,13 +385,26 @@ fun TrackListRow(
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Opciones de ${track.title}",
-                    tint = TextSecondary,
+                    tint = joshColors.textMuted,
                 )
             }
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
             ) {
+                DropdownMenuItem(
+                    text = { Text(if (isFavorite) "Quitar de favoritos" else "Añadir a favoritos") },
+                    leadingIcon = {
+                        Icon(
+                            if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onToggleFavorite()
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text("Reproducir siguiente") },
                     leadingIcon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null) },
@@ -382,7 +433,7 @@ fun TrackListRow(
                     (track.source == TrackSource.DOWNLOADED_STREAM || track.source == TrackSource.IMPORTED_FILE)
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Eliminar descarga") },
+                        text = { Text("Eliminar archivo guardado") },
                         leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
                         onClick = {
                             menuExpanded = false

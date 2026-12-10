@@ -13,8 +13,13 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.data.local.LocalMediaRepository
+import com.example.data.local.PreferencesRepository
 import com.example.data.model.AudioToolPreferences
+import com.example.data.model.ThemePreferences
 import com.example.data.model.Track
+import com.example.ui.theme.buildExtendedColors
+import com.example.widget.WidgetSyncManager
+import androidx.compose.ui.graphics.toArgb
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +49,7 @@ data class PlayerUiState(
 class AudioEngineController(
     private val context: Context,
     private val localMediaRepository: LocalMediaRepository,
+    private val preferencesRepository: PreferencesRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -53,10 +59,13 @@ class AudioEngineController(
     private var equalizer: Equalizer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var latestAudioPrefs = AudioToolPreferences()
+    private var latestThemePrefs = ThemePreferences()
+    private var latestFavoriteIds: Set<String> = emptySet()
 
     private val trackLookup = mutableMapOf<String, Track>()
     private var lastRecordedTrackId: String? = null
     private var accumulatedListenMs: Long = 0L
+    private var widgetTickCounter: Int = 0
 
     private var sleepTimerJob: Job? = null
 
@@ -66,6 +75,7 @@ class AudioEngineController(
     init {
         connectController()
         observeAudioSession()
+        observeThemeAndFavorites()
         startProgressTicker()
     }
 
@@ -94,6 +104,40 @@ class AudioEngineController(
                 }
             }
         }
+    }
+
+    private fun observeThemeAndFavorites() {
+        scope.launch {
+            preferencesRepository.themePreferences.collect { prefs ->
+                latestThemePrefs = prefs
+                refreshWidgetsNow()
+            }
+        }
+        scope.launch {
+            localMediaRepository.favoriteTrackIds.collect { ids ->
+                latestFavoriteIds = ids
+                refreshWidgetsNow()
+            }
+        }
+    }
+
+    fun refreshWidgetsNow() {
+        val current = _state.value
+        val colors = buildExtendedColors(latestThemePrefs)
+        val isFav = current.currentTrack?.id?.let { it in latestFavoriteIds } ?: false
+        WidgetSyncManager.publishState(
+            context = context,
+            track = current.currentTrack,
+            isPlaying = current.isPlaying,
+            positionMs = current.positionMs,
+            durationMs = current.durationMs,
+            isFavorite = isFav,
+            primaryColor = colors.primaryAccent.toArgb(),
+            secondaryColor = colors.secondaryAccent.toArgb(),
+            textColor = colors.textColor.toArgb(),
+            progressColor = colors.progressColor.toArgb(),
+            discStyle = latestThemePrefs.discStyle,
+        )
     }
 
     private fun attachAudioEffects(sessionId: Int) {
@@ -186,6 +230,10 @@ class AudioEngineController(
                             isPlaying = true,
                         )
                     }
+                    widgetTickCounter++
+                    if (widgetTickCounter % 2 == 0) {
+                        refreshWidgetsNow()
+                    }
                 }
             }
         }
@@ -212,6 +260,7 @@ class AudioEngineController(
                 repeatMode = controller.repeatMode,
             )
         }
+        refreshWidgetsNow()
     }
 
     private fun flushAccumulatedPlayStats() {
@@ -271,6 +320,21 @@ class AudioEngineController(
         currentQueue.add(insertIdx, track)
         controller.addMediaItem(insertIdx, track.toMediaItem())
         _state.update { it.copy(queue = currentQueue) }
+    }
+
+    fun removeFromQueue(index: Int) {
+        val controller = mediaController ?: return
+        val currentQueue = _state.value.queue.toMutableList()
+        if (index !in currentQueue.indices) return
+        currentQueue.removeAt(index)
+        controller.removeMediaItem(index)
+        _state.update {
+            it.copy(
+                queue = currentQueue,
+                currentIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
+                currentTrack = currentQueue.getOrNull(controller.currentMediaItemIndex),
+            )
+        }
     }
 
     fun togglePlayPause() {

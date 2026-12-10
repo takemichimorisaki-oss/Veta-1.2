@@ -22,7 +22,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Menu
@@ -46,8 +48,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
@@ -74,14 +76,13 @@ import com.example.ui.theme.LocalJoshColors
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceElevated
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
 @Composable
 fun MusicLibraryScreen(
     tracks: List<Track>,
     allRawTracks: List<Track>,
+    favoriteIds: Set<String>,
     playlists: List<Playlist>,
     currentTrackId: String?,
     isPlaying: Boolean,
@@ -96,20 +97,23 @@ fun MusicLibraryScreen(
     onImportAudioFiles: () -> Unit,
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
     onPlayNext: (Track) -> Unit,
+    onToggleFavorite: (String, Boolean) -> Unit,
     onAddToPlaylistRequest: (Track) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
+    onRemoveFromPlaylist: (Long, String) -> Unit,
     onDeleteSavedTrack: (Track) -> Unit,
     onShowTrackDetails: (Track) -> Unit,
     onGoToStreaming: () -> Unit,
 ) {
     val joshColors = LocalJoshColors.current
-    val tabs = listOf("Canciones", "Playlists", "Carpetas", "Artistas")
+    val tabs = listOf("Canciones", "Favoritos", "Playlists", "Álbumes", "Carpetas", "Artistas")
     val pagerState = rememberPagerState(pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
 
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var selectedPlaylistDetail by remember { mutableStateOf<Playlist?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Top Search & VIP Crown Bar
@@ -123,25 +127,25 @@ fun MusicLibraryScreen(
                 onClick = onOpenDrawer,
                 modifier = Modifier.testTag("music_drawer_button"),
             ) {
-                Icon(Icons.Rounded.Menu, contentDescription = "Menú", tint = TextPrimary)
+                Icon(Icons.Rounded.Menu, contentDescription = "Menú", tint = joshColors.textColor)
             }
 
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("Buscar canciones, artistas...", maxLines = 1) },
+                placeholder = { Text("Buscar canciones, álbumes...", maxLines = 1) },
                 leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary)
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = joshColors.textMuted)
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(50),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = joshColors.glassSurface,
-                    unfocusedContainerColor = joshColors.glassSurface,
+                    focusedContainerColor = joshColors.cardColor,
+                    unfocusedContainerColor = joshColors.cardColor,
                     focusedBorderColor = joshColors.primaryAccent,
                     unfocusedBorderColor = joshColors.glassBorder,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
+                    focusedTextColor = joshColors.textColor,
+                    unfocusedTextColor = joshColors.textColor,
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -155,17 +159,18 @@ fun MusicLibraryScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.WorkspacePremium,
-                    contentDescription = "VIP Personalización Gratis",
-                    tint = joshColors.primaryAccent,
+                    contentDescription = "Personalización VIP Gratis",
+                    tint = joshColors.iconColor,
                 )
             }
         }
 
-        // Top Swipeable Tabs
-        TabRow(
+        // Scrollable Swipeable Tabs
+        ScrollableTabRow(
             selectedTabIndex = pagerState.currentPage,
             containerColor = Color.Transparent,
             contentColor = joshColors.primaryAccent,
+            edgePadding = 12.dp,
             indicator = { tabPositions ->
                 TabRowDefaults.SecondaryIndicator(
                     modifier = Modifier.tabIndicatorOffset(tabPositions[pagerState.currentPage]),
@@ -183,7 +188,7 @@ fun MusicLibraryScreen(
                         Text(
                             text = title,
                             fontWeight = if (pagerState.currentPage == index) FontWeight.Bold else FontWeight.Medium,
-                            color = if (pagerState.currentPage == index) joshColors.primaryAccent else TextSecondary,
+                            color = if (pagerState.currentPage == index) joshColors.primaryAccent else joshColors.textMuted,
                             maxLines = 1,
                         )
                     },
@@ -199,6 +204,7 @@ fun MusicLibraryScreen(
             when (page) {
                 0 -> SongsTabContent(
                     tracks = tracks,
+                    favoriteIds = favoriteIds,
                     currentTrackId = currentTrackId,
                     isPlaying = isPlaying,
                     sortOrder = sortOrder,
@@ -210,16 +216,31 @@ fun MusicLibraryScreen(
                     onImportAudioFiles = onImportAudioFiles,
                     onPlayTracks = onPlayTracks,
                     onPlayNext = onPlayNext,
+                    onToggleFavorite = onToggleFavorite,
                     onAddToPlaylistRequest = onAddToPlaylistRequest,
                     onDeleteSavedTrack = onDeleteSavedTrack,
                     onShowTrackDetails = onShowTrackDetails,
                     onGoToStreaming = onGoToStreaming,
                 )
 
-                1 -> PlaylistsTabContent(
+                1 -> FavoritesTabContent(
+                    favoriteTracks = tracks.filter { it.id in favoriteIds },
+                    favoriteIds = favoriteIds,
+                    currentTrackId = currentTrackId,
+                    isPlaying = isPlaying,
+                    onPlayTracks = onPlayTracks,
+                    onPlayNext = onPlayNext,
+                    onToggleFavorite = onToggleFavorite,
+                    onAddToPlaylistRequest = onAddToPlaylistRequest,
+                    onDeleteSavedTrack = onDeleteSavedTrack,
+                    onShowTrackDetails = onShowTrackDetails,
+                )
+
+                2 -> PlaylistsTabContent(
                     playlists = playlists,
                     allTracks = allRawTracks,
                     onCreatePlaylistClick = { showCreatePlaylistDialog = true },
+                    onOpenPlaylist = { selectedPlaylistDetail = it },
                     onPlayPlaylist = { pl ->
                         val plTracks = allRawTracks.filter { it.id in pl.trackIds }
                         if (plTracks.isNotEmpty()) onPlayTracks(plTracks, 0, false)
@@ -227,8 +248,17 @@ fun MusicLibraryScreen(
                     onDeletePlaylist = onDeletePlaylist,
                 )
 
-                2 -> GroupedTabContent(
-                    groups = allRawTracks.groupBy { it.folderName },
+                3 -> GroupedTabContent(
+                    groups = tracks.groupBy { it.album },
+                    icon = Icons.Rounded.Album,
+                    emptyText = "No hay álbumes en tu biblioteca local.",
+                    onPlayGroup = { groupTracks ->
+                        if (groupTracks.isNotEmpty()) onPlayTracks(groupTracks, 0, false)
+                    },
+                )
+
+                4 -> GroupedTabContent(
+                    groups = tracks.groupBy { it.folderName },
                     icon = Icons.Rounded.Folder,
                     emptyText = "No hay carpetas de audio detectadas aún.",
                     onPlayGroup = { groupTracks ->
@@ -236,8 +266,8 @@ fun MusicLibraryScreen(
                     },
                 )
 
-                3 -> GroupedTabContent(
-                    groups = allRawTracks.groupBy { it.artist },
+                5 -> GroupedTabContent(
+                    groups = tracks.groupBy { it.artist },
                     icon = Icons.Rounded.Person,
                     emptyText = "No hay artistas en tu biblioteca local.",
                     onPlayGroup = { groupTracks ->
@@ -253,7 +283,7 @@ fun MusicLibraryScreen(
         AlertDialog(
             onDismissRequest = { showCreatePlaylistDialog = false },
             containerColor = ObsidianSurface,
-            title = { Text("Nueva Playlist", color = TextPrimary) },
+            title = { Text("Nueva Playlist", color = joshColors.textColor) },
             text = {
                 OutlinedTextField(
                     value = name,
@@ -278,11 +308,68 @@ fun MusicLibraryScreen(
             },
         )
     }
+
+    selectedPlaylistDetail?.let { pl ->
+        val freshPl = playlists.find { it.id == pl.id } ?: pl
+        val plTracks = allRawTracks.filter { it.id in freshPl.trackIds }
+        AlertDialog(
+            onDismissRequest = { selectedPlaylistDetail = null },
+            containerColor = ObsidianSurface,
+            title = { Text(freshPl.name, color = joshColors.textColor) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (plTracks.isEmpty()) {
+                        Text(
+                            "Playlist vacía. Usa el menú de 3 puntos en cualquier canción para agregar pistas.",
+                            color = joshColors.textMuted,
+                        )
+                    } else {
+                        plTracks.forEachIndexed { idx, track ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(ObsidianSurfaceElevated)
+                                    .clickable {
+                                        onPlayTracks(plTracks, idx, false)
+                                        selectedPlaylistDetail = null
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(track.title, color = joshColors.textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = joshColors.textMuted, maxLines = 1)
+                                }
+                                IconButton(onClick = { onRemoveFromPlaylist(freshPl.id, track.id) }) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Quitar", tint = joshColors.textMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (plTracks.isNotEmpty()) {
+                    Button(onClick = {
+                        onPlayTracks(plTracks, 0, false)
+                        selectedPlaylistDetail = null
+                    }) {
+                        Text("Reproducir todo")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedPlaylistDetail = null }) { Text("Cerrar") }
+            },
+        )
+    }
 }
 
 @Composable
 private fun SongsTabContent(
     tracks: List<Track>,
+    favoriteIds: Set<String>,
     currentTrackId: String?,
     isPlaying: Boolean,
     sortOrder: SortOrder,
@@ -294,6 +381,7 @@ private fun SongsTabContent(
     onImportAudioFiles: () -> Unit,
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
     onPlayNext: (Track) -> Unit,
+    onToggleFavorite: (String, Boolean) -> Unit,
     onAddToPlaylistRequest: (Track) -> Unit,
     onDeleteSavedTrack: (Track) -> Unit,
     onShowTrackDetails: (Track) -> Unit,
@@ -306,7 +394,6 @@ private fun SongsTabContent(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 160.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Pill Buttons: Reproducir, Aleatorio + Ordenar
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -320,7 +407,7 @@ private fun SongsTabContent(
                         .weight(1f)
                         .height(44.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(joshColors.accentBrush)
+                        .background(joshColors.buttonColor)
                         .clickable(enabled = tracks.isNotEmpty()) { onPlayTracks(tracks, 0, false) }
                         .testTag("pill_play_all"),
                 ) {
@@ -345,7 +432,7 @@ private fun SongsTabContent(
                         .weight(1f)
                         .height(44.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(joshColors.glassSurface)
+                        .background(joshColors.cardColor)
                         .border(1.dp, joshColors.glassBorder, RoundedCornerShape(50))
                         .clickable(enabled = tracks.isNotEmpty()) { onPlayTracks(tracks, 0, true) }
                         .testTag("pill_shuffle_all"),
@@ -353,13 +440,13 @@ private fun SongsTabContent(
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = null,
-                        tint = joshColors.primaryAccent,
+                        tint = joshColors.iconColor,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Aleatorio",
                         style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary,
+                        color = joshColors.textColor,
                     )
                 }
 
@@ -369,13 +456,13 @@ private fun SongsTabContent(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(joshColors.glassSurface)
+                            .background(joshColors.cardColor)
                             .border(1.dp, joshColors.glassBorder, RoundedCornerShape(50)),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Sort,
                             contentDescription = "Ordenar por ${sortOrder.label}",
-                            tint = TextPrimary,
+                            tint = joshColors.textColor,
                         )
                     }
                     DropdownMenu(
@@ -387,7 +474,7 @@ private fun SongsTabContent(
                                 text = {
                                     Text(
                                         text = order.label,
-                                        color = if (order == sortOrder) joshColors.primaryAccent else TextPrimary,
+                                        color = if (order == sortOrder) joshColors.primaryAccent else joshColors.textColor,
                                     )
                                 },
                                 onClick = {
@@ -401,7 +488,6 @@ private fun SongsTabContent(
             }
         }
 
-        // Action row to scan local audio or import audio files
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -411,14 +497,10 @@ private fun SongsTabContent(
                     onClick = onRequestAudioScan,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (hasAudioPermission) "Reescanear" else "Escanear MP3",
+                        text = if (hasAudioPermission) "Reescanear" else "Escanear Audio",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -427,11 +509,7 @@ private fun SongsTabContent(
                     onClick = onImportAudioFiles,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Importar Audio", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -445,14 +523,14 @@ private fun SongsTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(joshColors.glassSurface)
+                        .background(joshColors.cardColor)
                         .border(1.dp, joshColors.glassBorder, RoundedCornerShape(20.dp))
                         .padding(24.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MusicNote,
                         contentDescription = null,
-                        tint = joshColors.primaryAccent,
+                        tint = joshColors.iconColor,
                         modifier = Modifier.size(48.dp),
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -460,30 +538,109 @@ private fun SongsTabContent(
                         text = "Tu biblioteca local está vacía",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        color = joshColors.textColor,
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Escanea los audios de tu dispositivo, importa archivos locales o descarga música sin anuncios desde Streaming.",
+                        text = "Escanea los audios de tu teléfono, importa archivos locales o escucha música en Streaming sin internet después de descargar pistas permitidas.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = joshColors.textMuted,
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = onGoToStreaming,
-                        colors = ButtonDefaults.buttonColors(containerColor = joshColors.primaryAccent),
+                        colors = ButtonDefaults.buttonColors(containerColor = joshColors.buttonColor),
                     ) {
-                        Text("Ir a Streaming y Descargas", color = ObsidianBg)
+                        Text("Explorar Música en Línea", color = ObsidianBg)
                     }
                 }
             }
         } else {
             itemsIndexed(tracks, key = { _, item -> item.id }) { idx, track ->
+                val isFav = track.id in favoriteIds
                 TrackListRow(
                     track = track,
                     isCurrent = track.id == currentTrackId,
                     isPlaying = isPlaying,
+                    isFavorite = isFav,
+                    onToggleFavorite = { onToggleFavorite(track.id, isFav) },
                     onClick = { onPlayTracks(tracks, idx, false) },
+                    onPlayNext = { onPlayNext(track) },
+                    onAddToPlaylist = { onAddToPlaylistRequest(track) },
+                    onShowDetails = { onShowTrackDetails(track) },
+                    onDeleteSaved = { onDeleteSavedTrack(track) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoritesTabContent(
+    favoriteTracks: List<Track>,
+    favoriteIds: Set<String>,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onToggleFavorite: (String, Boolean) -> Unit,
+    onAddToPlaylistRequest: (Track) -> Unit,
+    onDeleteSavedTrack: (Track) -> Unit,
+    onShowTrackDetails: (Track) -> Unit,
+) {
+    val joshColors = LocalJoshColors.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 160.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (favoriteTracks.isEmpty()) {
+            item {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(joshColors.cardColor)
+                        .border(1.dp, joshColors.glassBorder, RoundedCornerShape(20.dp))
+                        .padding(24.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = joshColors.iconColor,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Sin canciones favoritas", fontWeight = FontWeight.Bold, color = joshColors.textColor)
+                    Text(
+                        "Toca el corazón en cualquier canción para guardarla aquí.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = joshColors.textMuted,
+                    )
+                }
+            }
+        } else {
+            item {
+                Button(
+                    onClick = { onPlayTracks(favoriteTracks, 0, false) },
+                    colors = ButtonDefaults.buttonColors(containerColor = joshColors.buttonColor),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = ObsidianBg)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Reproducir Favoritos (${favoriteTracks.size})", color = ObsidianBg, fontWeight = FontWeight.Bold)
+                }
+            }
+            itemsIndexed(favoriteTracks, key = { _, t -> t.id }) { idx, track ->
+                val isFav = track.id in favoriteIds
+                TrackListRow(
+                    track = track,
+                    isCurrent = track.id == currentTrackId,
+                    isPlaying = isPlaying,
+                    isFavorite = isFav,
+                    onToggleFavorite = { onToggleFavorite(track.id, isFav) },
+                    onClick = { onPlayTracks(favoriteTracks, idx, false) },
                     onPlayNext = { onPlayNext(track) },
                     onAddToPlaylist = { onAddToPlaylistRequest(track) },
                     onShowDetails = { onShowTrackDetails(track) },
@@ -499,6 +656,7 @@ private fun PlaylistsTabContent(
     playlists: List<Playlist>,
     allTracks: List<Track>,
     onCreatePlaylistClick: () -> Unit,
+    onOpenPlaylist: (Playlist) -> Unit,
     onPlayPlaylist: (Playlist) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
 ) {
@@ -511,7 +669,7 @@ private fun PlaylistsTabContent(
         item {
             Button(
                 onClick = onCreatePlaylistClick,
-                colors = ButtonDefaults.buttonColors(containerColor = joshColors.primaryAccent),
+                colors = ButtonDefaults.buttonColors(containerColor = joshColors.buttonColor),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, tint = ObsidianBg)
@@ -523,7 +681,7 @@ private fun PlaylistsTabContent(
             item {
                 Text(
                     text = "Aún no tienes playlists. Crea una o añade canciones desde el menú de tres puntos.",
-                    color = TextSecondary,
+                    color = joshColors.textMuted,
                     modifier = Modifier.padding(top = 16.dp),
                 )
             }
@@ -535,27 +693,30 @@ private fun PlaylistsTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(joshColors.glassSurface)
+                        .background(joshColors.cardColor)
                         .border(1.dp, joshColors.glassBorder, RoundedCornerShape(14.dp))
-                        .clickable { onPlayPlaylist(playlist) }
+                        .clickable { onOpenPlaylist(playlist) }
                         .padding(14.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.QueueMusic,
                         contentDescription = null,
-                        tint = joshColors.primaryAccent,
+                        tint = joshColors.iconColor,
                         modifier = Modifier.size(32.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(playlist.name, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("$count canciones", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text(playlist.name, fontWeight = FontWeight.Bold, color = joshColors.textColor)
+                        Text("$count canciones", style = MaterialTheme.typography.bodySmall, color = joshColors.textMuted)
+                    }
+                    IconButton(onClick = { onPlayPlaylist(playlist) }) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Reproducir", tint = joshColors.iconColor)
                     }
                     IconButton(onClick = { onDeletePlaylist(playlist.id) }) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = "Eliminar playlist",
-                            tint = TextSecondary,
+                            tint = joshColors.textMuted,
                         )
                     }
                 }
@@ -580,7 +741,7 @@ private fun GroupedTabContent(
     ) {
         if (entries.isEmpty()) {
             item {
-                Text(emptyText, color = TextSecondary, modifier = Modifier.padding(16.dp))
+                Text(emptyText, color = joshColors.textMuted, modifier = Modifier.padding(16.dp))
             }
         } else {
             itemsIndexed(entries, key = { _, e -> e.key }) { _, entry ->
@@ -589,7 +750,7 @@ private fun GroupedTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(joshColors.glassSurface)
+                        .background(joshColors.cardColor)
                         .border(1.dp, joshColors.glassBorder, RoundedCornerShape(14.dp))
                         .clickable { onPlayGroup(entry.value) }
                         .padding(14.dp),
@@ -601,27 +762,27 @@ private fun GroupedTabContent(
                             .background(ObsidianSurfaceElevated),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(icon, contentDescription = null, tint = joshColors.primaryAccent)
+                        Icon(icon, contentDescription = null, tint = joshColors.iconColor)
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = entry.key,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
+                            color = joshColors.textColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "${entry.value.size} pista(s)",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = joshColors.textMuted,
                         )
                     }
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = "Reproducir grupo",
-                        tint = joshColors.primaryAccent,
+                        tint = joshColors.iconColor,
                     )
                 }
             }

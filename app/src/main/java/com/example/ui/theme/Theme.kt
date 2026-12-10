@@ -6,35 +6,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import com.example.data.model.ThemeAccent
+import com.example.data.model.ThemePreferences
 
-val LocalJoshColors = staticCompositionLocalOf { buildExtendedColors(ThemeAccent.MLM_PRIDE) }
+val LocalJoshColors = staticCompositionLocalOf { buildExtendedColors(ThemePreferences()) }
 
 @Composable
 fun JoshMusicTheme(
-    accent: ThemeAccent = ThemeAccent.MLM_PRIDE,
+    themePrefs: ThemePreferences = ThemePreferences(),
     content: @Composable () -> Unit,
 ) {
-    val extended = buildExtendedColors(accent)
+    val extended = buildExtendedColors(themePrefs)
     val colorScheme = darkColorScheme(
-        primary = extended.primaryAccent,
-        onPrimary = ObsidianBg,
+        primary = extended.buttonColor,
+        onPrimary = extended.backgroundColor,
         primaryContainer = extended.miniPlayerBg,
-        onPrimaryContainer = TextPrimary,
+        onPrimaryContainer = extended.textColor,
         secondary = extended.secondaryAccent,
-        onSecondary = TextPrimary,
-        secondaryContainer = ObsidianSurfaceElevated,
-        onSecondaryContainer = TextPrimary,
-        tertiary = MlmSkyBlue,
-        onTertiary = ObsidianBg,
-        background = ObsidianBg,
-        onBackground = TextPrimary,
-        surface = ObsidianSurface,
-        onSurface = TextPrimary,
-        surfaceVariant = ObsidianSurfaceElevated,
-        onSurfaceVariant = TextSecondary,
+        onSecondary = extended.textColor,
+        secondaryContainer = extended.cardColor,
+        onSecondaryContainer = extended.textColor,
+        tertiary = extended.progressColor,
+        onTertiary = extended.backgroundColor,
+        background = extended.backgroundColor,
+        onBackground = extended.textColor,
+        surface = extended.barColor,
+        onSurface = extended.textColor,
+        surfaceVariant = extended.cardColor,
+        onSurfaceVariant = extended.textMuted,
         outline = Color(0x339BA8BE),
-        outlineVariant = ObsidianBorder,
+        outlineVariant = extended.glassBorder,
     )
 
     CompositionLocalProvider(LocalJoshColors provides extended) {

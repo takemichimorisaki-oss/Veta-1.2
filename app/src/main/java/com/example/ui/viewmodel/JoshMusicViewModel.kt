@@ -12,10 +12,15 @@ import com.example.data.local.LocalMediaRepository
 import com.example.data.local.PreferencesRepository
 import com.example.data.model.AudioToolPreferences
 import com.example.data.model.BackgroundStyle
+import com.example.data.model.CustomThemeSpec
 import com.example.data.model.DiscStyle
 import com.example.data.model.EqPreset
+import com.example.data.model.HomeModuleType
+import com.example.data.model.LgbtFlag
 import com.example.data.model.ListeningStats
+import com.example.data.model.LocalVideo
 import com.example.data.model.Playlist
+import com.example.data.model.SavedTheme
 import com.example.data.model.SortOrder
 import com.example.data.model.ThemeAccent
 import com.example.data.model.ThemePreferences
@@ -24,11 +29,13 @@ import com.example.data.model.UserProfile
 import com.example.data.remote.StreamingRepository
 import com.example.player.AudioEngineController
 import com.example.player.PlayerUiState
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -45,6 +52,9 @@ class JoshMusicViewModel(
     val themePreferences: StateFlow<ThemePreferences> = preferencesRepository.themePreferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemePreferences())
 
+    val savedThemes: StateFlow<List<SavedTheme>> = localMediaRepository.savedThemes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val audioToolPreferences: StateFlow<AudioToolPreferences> = preferencesRepository.audioToolPreferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AudioToolPreferences())
 
@@ -54,11 +64,23 @@ class JoshMusicViewModel(
     val stats: StateFlow<ListeningStats> = localMediaRepository.observeStats()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ListeningStats())
 
+    val favoriteTrackIds: StateFlow<Set<String>> = localMediaRepository.favoriteTrackIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     val playlists: StateFlow<List<Playlist>> = localMediaRepository.playlists
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentTracks: StateFlow<List<Track>> = localMediaRepository.recentTracks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val savedVideos: StateFlow<List<LocalVideo>> = localMediaRepository.savedVideos
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val jamendoClientId: StateFlow<String> = preferencesRepository.jamendoClientId
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val homeModulesOrder: StateFlow<List<HomeModuleType>> = preferencesRepository.homeModulesOrder
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeModuleType.entries)
 
     private val _librarySearchQuery = MutableStateFlow("")
     val librarySearchQuery: StateFlow<String> = _librarySearchQuery.asStateFlow()
@@ -78,7 +100,8 @@ class JoshMusicViewModel(
             tracks.filter {
                 it.title.lowercase().contains(q) ||
                     it.artist.lowercase().contains(q) ||
-                    it.album.lowercase().contains(q)
+                    it.album.lowercase().contains(q) ||
+                    it.folderName.lowercase().contains(q)
             }
         }
         when (sort) {
@@ -99,6 +122,9 @@ class JoshMusicViewModel(
     private val _selectedGenre = MutableStateFlow("Todo")
     val selectedGenre: StateFlow<String> = _selectedGenre.asStateFlow()
 
+    private val _selectedCatalogSource = MutableStateFlow("Todas")
+    val selectedCatalogSource: StateFlow<String> = _selectedCatalogSource.asStateFlow()
+
     private val _streamingTracks = MutableStateFlow<List<Track>>(emptyList())
     val streamingTracks: StateFlow<List<Track>> = _streamingTracks.asStateFlow()
 
@@ -113,6 +139,17 @@ class JoshMusicViewModel(
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    @OptIn(FlowPreview::class)
+    private fun startMediaStoreAutoRefresh() {
+        viewModelScope.launch {
+            localMediaRepository.observeMediaStoreChanges()
+                .debounce(800L)
+                .collect {
+                    localMediaRepository.scanDeviceAudio()
+                }
+        }
+    }
+
     init {
         viewModelScope.launch {
             preferencesRepository.audioToolPreferences.collect { prefs ->
@@ -122,12 +159,25 @@ class JoshMusicViewModel(
         viewModelScope.launch {
             localMediaRepository.scanDeviceAudio()
         }
+        startMediaStoreAutoRefresh()
         loadTrendingStreams()
     }
 
     fun refreshDeviceAudio() {
         viewModelScope.launch {
-            localMediaRepository.scanDeviceAudio()
+            val count = localMediaRepository.scanDeviceAudio()
+            _statusBanner.value = "Escaneo completado: $count pista(s) detectada(s)"
+        }
+    }
+
+    fun moveHomeModule(index: Int, delta: Int) {
+        val list = homeModulesOrder.value.toMutableList()
+        val target = index + delta
+        if (index !in list.indices || target !in list.indices) return
+        val item = list.removeAt(index)
+        list.add(target, item)
+        viewModelScope.launch {
+            preferencesRepository.setHomeModulesOrder(list)
         }
     }
 
@@ -139,12 +189,37 @@ class JoshMusicViewModel(
         }
     }
 
+    fun importLocalVideo(uri: Uri, onImported: (LocalVideo) -> Unit) {
+        viewModelScope.launch {
+            val video = localMediaRepository.importLocalVideo(uri)
+            onImported(video)
+        }
+    }
+
+    fun saveVideoPosition(uriString: String, positionMs: Long, durationMs: Long) {
+        viewModelScope.launch {
+            localMediaRepository.updateVideoPosition(uriString, positionMs, durationMs)
+        }
+    }
+
+    fun deleteLocalVideo(uriString: String) {
+        viewModelScope.launch {
+            localMediaRepository.deleteLocalVideo(uriString)
+        }
+    }
+
     fun setLibrarySearch(query: String) {
         _librarySearchQuery.value = query
     }
 
     fun setSortOrder(order: SortOrder) {
         _sortOrder.value = order
+    }
+
+    fun toggleFavorite(trackId: String, currentlyFavorite: Boolean) {
+        viewModelScope.launch {
+            localMediaRepository.toggleFavorite(trackId, currentlyFavorite)
+        }
     }
 
     fun playTracks(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false) {
@@ -158,6 +233,10 @@ class JoshMusicViewModel(
     fun addNextInQueue(track: Track) {
         audioEngineController.addNextInQueue(track)
         _statusBanner.value = "Añadido a continuación: ${track.title}"
+    }
+
+    fun removeFromQueue(index: Int) {
+        audioEngineController.removeFromQueue(index)
     }
 
     fun togglePlayPause() = audioEngineController.togglePlayPause()
@@ -200,7 +279,7 @@ class JoshMusicViewModel(
     fun removeSavedTrack(track: Track) {
         viewModelScope.launch {
             localMediaRepository.removeSavedTrack(track)
-            _statusBanner.value = "Eliminado de descargas/importados"
+            _statusBanner.value = "Eliminado de archivos guardados"
         }
     }
 
@@ -209,23 +288,38 @@ class JoshMusicViewModel(
         _streamSearchQuery.value = query
     }
 
-    fun loadTrendingStreams(genre: String = _selectedGenre.value) {
+    fun selectCatalogSource(sourceName: String) {
+        _selectedCatalogSource.value = sourceName
+        if (_streamSearchQuery.value.isBlank()) {
+            loadTrendingStreams(_selectedGenre.value, sourceName)
+        } else {
+            searchStreams(_streamSearchQuery.value, sourceName)
+        }
+    }
+
+    fun loadTrendingStreams(
+        genre: String = _selectedGenre.value,
+        sourceName: String = _selectedCatalogSource.value,
+    ) {
         _selectedGenre.value = genre
         viewModelScope.launch {
             _streamingLoading.value = true
             _streamingError.value = null
-            streamingRepository.getTrending(genre)
+            streamingRepository.getTrending(genre, sourceName, jamendoClientId.value)
                 .onSuccess { _streamingTracks.value = it }
-                .onFailure { _streamingError.value = "Sin conexión al catálogo de streaming" }
+                .onFailure { _streamingError.value = "Sin conexión al catálogo en línea" }
             _streamingLoading.value = false
         }
     }
 
-    fun searchStreams(query: String = _streamSearchQuery.value) {
+    fun searchStreams(
+        query: String = _streamSearchQuery.value,
+        sourceName: String = _selectedCatalogSource.value,
+    ) {
         viewModelScope.launch {
             _streamingLoading.value = true
             _streamingError.value = null
-            streamingRepository.search(query)
+            streamingRepository.search(query, sourceName, jamendoClientId.value)
                 .onSuccess { _streamingTracks.value = it }
                 .onFailure { _streamingError.value = "No se pudo completar la búsqueda" }
             _streamingLoading.value = false
@@ -233,6 +327,10 @@ class JoshMusicViewModel(
     }
 
     fun downloadTrack(track: Track) {
+        if (!track.downloadAllowed) {
+            _statusBanner.value = "Esta fuente solo permite reproducción en línea"
+            return
+        }
         viewModelScope.launch {
             streamingRepository.downloadTrackToLocal(track)
                 .onSuccess { _statusBanner.value = "Descargado sin conexión: ${track.title}" }
@@ -245,6 +343,29 @@ class JoshMusicViewModel(
         viewModelScope.launch { preferencesRepository.setThemeAccent(accent) }
     }
 
+    fun applyCustomTheme(spec: CustomThemeSpec) {
+        viewModelScope.launch { preferencesRepository.setCustomTheme(spec) }
+    }
+
+    fun saveNamedCustomTheme(name: String, spec: CustomThemeSpec) {
+        viewModelScope.launch {
+            localMediaRepository.saveCustomTheme(name, spec)
+            preferencesRepository.setCustomTheme(spec)
+            _statusBanner.value = "Tema \"$name\" guardado"
+        }
+    }
+
+    fun deleteSavedTheme(id: Long) {
+        viewModelScope.launch { localMediaRepository.deleteCustomTheme(id) }
+    }
+
+    fun restoreDefaultTheme() {
+        viewModelScope.launch {
+            preferencesRepository.restoreDefaultTheme()
+            _statusBanner.value = "Tema original restaurado"
+        }
+    }
+
     fun setBackgroundStyle(style: BackgroundStyle) {
         viewModelScope.launch { preferencesRepository.setBackgroundStyle(style) }
     }
@@ -255,6 +376,10 @@ class JoshMusicViewModel(
 
     fun setDiscStyle(style: DiscStyle) {
         viewModelScope.launch { preferencesRepository.setDiscStyle(style) }
+    }
+
+    fun setLgbtFlag(flag: LgbtFlag) {
+        viewModelScope.launch { preferencesRepository.setLgbtFlag(flag) }
     }
 
     fun setEqEnabled(enabled: Boolean) {
@@ -285,6 +410,13 @@ class JoshMusicViewModel(
         viewModelScope.launch {
             preferencesRepository.updateProfile(name, status, avatarUri)
             _statusBanner.value = "Perfil actualizado"
+        }
+    }
+
+    fun setJamendoClientId(clientId: String) {
+        viewModelScope.launch {
+            preferencesRepository.setJamendoClientId(clientId)
+            _statusBanner.value = "Jamendo Client ID guardado"
         }
     }
 

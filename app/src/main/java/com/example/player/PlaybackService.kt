@@ -8,6 +8,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.MainActivity
@@ -54,9 +55,31 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this)
+                .setNotificationId(1001)
+                .setChannelId("josh_music_playback_channel")
+                .build(),
+        )
+
         mediaSession = MediaSession.Builder(this, exoPlayer)
             .setSessionActivity(pendingIntent)
             .build()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_TOGGLE_PLAY -> {
+                player?.let { if (it.isPlaying) it.pause() else it.play() }
+            }
+            ACTION_NEXT -> {
+                player?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem(); it.play() }
+            }
+            ACTION_PREV -> {
+                player?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0L); it.play() }
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -81,6 +104,10 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        const val ACTION_TOGGLE_PLAY = "com.example.joshmusic.SVC_TOGGLE_PLAY"
+        const val ACTION_NEXT = "com.example.joshmusic.SVC_NEXT"
+        const val ACTION_PREV = "com.example.joshmusic.SVC_PREV"
+
         private val _audioSessionId = MutableStateFlow(0)
         val audioSessionId: StateFlow<Int> = _audioSessionId.asStateFlow()
     }

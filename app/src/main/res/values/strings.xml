@@ -14,4 +14,7 @@
     <string name="action_play">Reproducir</string>
     <string name="action_shuffle">Aleatorio</string>
     <string name="action_share">COMPARTIR</string>
+    <string name="widget_compact_desc">Widget Compacto 4x1 con carátula y controles</string>
+    <string name="widget_extended_desc">Widget Extendido 4x2 con disco giratorio, progreso y favorito</string>
+    <string name="widget_minimal_desc">Widget Minimalista 2x2 transparente adaptable al fondo</string>
 </resources>

@@ -19,6 +19,12 @@ data class SavedTrackEntity(
     val createdAt: Long,
 )
 
+@Entity(tableName = "favorite_tracks")
+data class FavoriteTrackEntity(
+    @PrimaryKey val trackId: String,
+    val addedAt: Long,
+)
+
 @Entity(tableName = "playlists")
 data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -47,4 +53,27 @@ data class ListeningHistoryEntity(
     val playedAtMs: Long,
     val dayKey: String,
     val listenedMs: Long,
+)
+
+@Entity(tableName = "saved_videos")
+data class SavedVideoEntity(
+    @PrimaryKey val uriString: String,
+    val title: String,
+    val durationMs: Long,
+    val lastPositionMs: Long,
+    val addedAt: Long,
+)
+
+@Entity(tableName = "custom_themes")
+data class CustomThemeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val backgroundHex: Long,
+    val textHex: Long,
+    val buttonHex: Long,
+    val iconHex: Long,
+    val barHex: Long,
+    val cardHex: Long,
+    val progressHex: Long,
+    val createdAt: Long,
 )
